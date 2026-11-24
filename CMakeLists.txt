@@ -1,0 +1,72 @@
+cmake_minimum_required(VERSION 3.16)
+project(alien_storm C)
+
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_C_EXTENSIONS OFF)
+
+find_package(SDL2 REQUIRED)
+
+add_library(alien_storm_core STATIC
+    src/rom.c
+    src/md_bus.c
+    src/md_vdp.c
+    src/md_audio.c
+    src/m68k_exec.c
+    src/boot.c
+    src/interrupts.c
+    src/main_loop.c
+    src/vdp_dma.c
+    src/decompress.c
+    src/input.c
+    src/sound.c
+    src/entities.c
+    src/function_map.c
+    src/recomp_funcs_0.c
+    src/recomp_funcs_1.c
+    src/recomp_funcs_2.c
+    src/recomp_funcs_3.c
+)
+
+target_include_directories(alien_storm_core PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
+
+target_compile_options(alien_storm_core PRIVATE
+    -Wall -Wextra -Wno-unused-parameter
+)
+
+target_link_libraries(alien_storm_core PUBLIC m)
+
+add_executable(alien_storm
+    src/main.c
+    src/platform_sdl.c
+)
+
+target_link_libraries(alien_storm PRIVATE
+    alien_storm_core
+    SDL2::SDL2
+)
+
+target_compile_options(alien_storm PRIVATE
+    -Wall -Wextra -Wno-unused-parameter
+)
+
+enable_testing()
+
+add_executable(test_alien_storm
+    tests/test_alien_storm.c
+)
+
+target_link_libraries(test_alien_storm PRIVATE
+    alien_storm_core
+)
+
+target_compile_options(test_alien_storm PRIVATE
+    -Wall -Wextra -Wno-unused-parameter
+)
+
+add_test(
+    NAME alien_storm_verification
+    COMMAND test_alien_storm "${CMAKE_CURRENT_SOURCE_DIR}/game/Alien Storm (World).md"
+)

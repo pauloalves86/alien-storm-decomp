@@ -1,0 +1,4 @@
+build/
+game/
+*.bmp
+__pycache__/

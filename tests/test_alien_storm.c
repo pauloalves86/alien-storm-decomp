@@ -1,0 +1,106 @@
+#include "alien_storm.h"
+#include "alien_storm_funcs.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define CHECK(cond, msg) do { \
+    if (!(cond)) { \
+        fprintf(stderr, "FAIL: %s (line %d)\n", (msg), __LINE__); \
+        return 1; \
+    } \
+} while (0)
+
+static int test_rom_identity(md_system_t *sys, const char *rom_path) {
+    CHECK(as_rom_load(sys, rom_path), "ROM loads cleanly");
+    CHECK(sys->rom_info.size == AS_EXPECTED_ROM_SIZE, "ROM size is 524288 bytes");
+    CHECK(sys->rom_info.sha256_matches, "ROM SHA-256 matches canonical Alien Storm (World).md");
+    CHECK(sys->rom_info.checksum_matches, "Internal 16-bit Sega ROM checksum matches header");
+    CHECK(sys->rom_info.computed_checksum == AS_EXPECTED_CHECKSUM, "Checksum equals 0xAAB5");
+    printf("[PASS] test_rom_identity (SHA-256=%s, checksum=0x%04X)\n",
+           sys->rom_info.sha256_hex, sys->rom_info.computed_checksum);
+    return 0;
+}
+
+static int test_function_map(void) {
+    CHECK(g_as_function_map_count >= 300u, "At least 300 ROM functions mapped");
+    uint32_t prev = 0;
+    for (size_t i = 0; i < g_as_function_map_count; ++i) {
+        const as_function_entry_t *e = &g_as_function_map[i];
+        CHECK(e->rom_addr >= 0x000200u && e->rom_addr < 0x01E000u, "Function address in 68k code range");
+        CHECK(e->rom_addr > prev, "Function map strictly sorted");
+        CHECK(e->name != NULL && e->fn != NULL, "Function has symbol name and C pointer");
+        CHECK(as_lookup_function(e->rom_addr) == e, "Binary search lookup matches entry");
+        prev = e->rom_addr;
+    }
+    CHECK(as_lookup_function(0x00020Au) != NULL, "Cold boot entry 0x00020A mapped");
+    CHECK(as_lookup_function(0x000322u) != NULL, "Main init 0x000322 mapped");
+    CHECK(as_lookup_function(0x000420u) != NULL, "VBlank IRQ6 0x000420 mapped");
+    CHECK(as_lookup_function(0x00051Cu) != NULL, "HBlank IRQ4 0x00051C mapped");
+    CHECK(as_lookup_function(0x0026D4u) != NULL, "Title screen state 0x0026D4 mapped");
+    printf("[PASS] test_function_map (%zu mapped functions verified)\n", g_as_function_map_count);
+    return 0;
+}
+
+static int test_boot_and_render(md_system_t *sys) {
+    md_system_reset(sys);
+
+    /* Run 360 frames (6 seconds) through boot -> Sega logo -> Title screen */
+    for (int f = 0; f < 360; ++f) {
+        md_system_run_frame(sys);
+    }
+
+    CHECK(!sys->cpu.halted, "CPU did not halt during boot/checksum/render");
+    CHECK(sys->vblank_count > 100u, "VBlank interrupts firing regularly");
+    CHECK(sys->hand_calls > 100u, "Hand-decompiled C11 subsystem hooks invoked");
+    CHECK(sys->vdp.dma_count > 10u, "VDP DMA transfers executed");
+
+    /* Verify RAM-resident DMA trampoline was installed at 0xFFFFC900 */
+    uint32_t tramp0 = md_read32(sys, AS_RAM_DMA_TRAMPOLINE);
+    uint32_t rom_tramp0 = md_read32(sys, 0x000E60u);
+    CHECK(tramp0 == rom_tramp0, "RAM DMA trampoline at 0xFFFFC900 matches ROM 0x000E60");
+
+    /* Verify Z80 sound driver bytes were uploaded to Z80 RAM */
+    CHECK(sys->audio.z80_ram[0] == sys->rom[0x07E47Au] &&
+          sys->audio.z80_ram[1] == sys->rom[0x07E47Bu],
+          "Z80 sound driver uploaded from ROM 0x07E47A");
+
+    /* Verify CRAM palette and VRAM tiles are populated and framebuffer has multiple colors */
+    int non_zero_vram = 0;
+    for (size_t i = 0; i < sizeof(sys->vdp.vram); ++i) {
+        if (sys->vdp.vram[i] != 0u) non_zero_vram++;
+    }
+    CHECK(non_zero_vram > 1024, "VRAM contains decompressed tile/nametable data");
+
+    uint32_t first_px = sys->vdp.framebuffer[0];
+    int diff_pixels = 0;
+    for (int i = 0; i < MD_VDP_WIDTH * MD_VDP_HEIGHT; ++i) {
+        if (sys->vdp.framebuffer[i] != first_px) diff_pixels++;
+    }
+    CHECK(diff_pixels > 500, "Rendered 320x224 framebuffer contains visible graphics");
+
+    printf("[PASS] test_boot_and_render (vblanks=%llu, dmas=%u, vram_bytes=%d, visible_px=%d)\n",
+           (unsigned long long)sys->vblank_count, sys->vdp.dma_count, non_zero_vram, diff_pixels);
+    return 0;
+}
+
+int main(int argc, char **argv) {
+    const char *rom_path = (argc > 1) ? argv[1] : AS_DEFAULT_ROM_PATH;
+    md_system_t *sys = calloc(1, sizeof(md_system_t));
+    if (!sys) {
+        fprintf(stderr, "Out of memory\n");
+        return 1;
+    }
+    md_system_init(sys);
+
+    int rc = 0;
+    rc |= test_rom_identity(sys, rom_path);
+    rc |= test_function_map();
+    if (rc == 0) {
+        rc |= test_boot_and_render(sys);
+    }
+
+    free(sys);
+    return rc;
+}

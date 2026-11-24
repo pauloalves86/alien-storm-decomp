@@ -1,0 +1,93 @@
+# Alien Storm (Sega Mega Drive) — C11 Decompilation & Native Port
+
+Decompilation and native C11 port of **Alien Storm (World)** for the Sega Mega Drive / Genesis, built with **CMake**, **Ninja**, and **SDL2**.
+
+## Supported ROM Dump
+
+Place your legal dump of the game inside the `game/` directory. The project verifies the ROM against the following canonical metadata:
+
+| Property | Value |
+| --- | --- |
+| **File Path** | `game/Alien Storm (World).md` |
+| **Size** | `524,288` bytes (512 KiB) |
+| **SHA-256** | `d96bec6f16889a9cc313a1eb9e31e12022547ff6c9cceb2129db9f4adf38357e` |
+| **Internal Checksum** | `0xAAB5` (header `0x00018E`) |
+| **Header Console** | `SEGA MEGA DRIVE` |
+| **Copyright / Serial** | `(C)SEGA 1991.JUN` / `MK 00001121-00` (Regions `JUE`) |
+
+> **Note:** The original ROM in `game/` is treated as immutable ground truth and is never modified by the build or tools.
+
+## Project Structure
+
+- `game/` — Original Mega Drive ROM dump (`Alien Storm (World).md`).
+- `include/` — Public C11 headers (`alien_storm.h`, `md_vdp.h`, `alien_storm_funcs.h`).
+- `src/` — Pure C11 decompiled game modules, complete 405-function registry, Mega Drive hardware/VDP/audio runtime, and SDL2 frontend:
+  - `boot.c` — TMSS unlock (`0x00020A`), ROM checksum check, WRAM/hardware init (`0x000322`).
+  - `interrupts.c` — VBlank (`0x000420`), HBlank (`0x00051C`), and frame sync (`0x00051E`).
+  - `main_loop.c` — Top-level 6-state dispatcher (`0x0003E8`, state table `0x000E30`).
+  - `vdp_dma.c` — VDP register initialization (`0x000D78`) and RAM DMA trampoline installer (`0x000E4C` -> `0xFFFFC900`).
+  - `decompress.c` — Nemesis tile decompression (`0x00135A`, `0x00136E`) and Pattern Load Cue queue (`0x00157E`, `0x00159C`).
+  - `input.c` — 3-button Mega Drive controller polling & button remap (`0x001D28`, `0x001D38`).
+  - `sound.c` — Z80 sound driver upload (`0x001DCC` from `0x07E47A`) and Z80 bus control (`0x001F04`, `0x001F0E`).
+  - `entities.c` — Entity/object pool management (`0x003DEC`).
+  - `function_map.c` & `recomp_funcs_0..3.c` — Complete registry and C11 entry points for all 405 mapped 68000 functions (`0x000200–0x01DFFF`).
+  - `md_bus.c`, `md_vdp.c`, `md_audio.c`, `m68k_exec.c`, `rom.c`, `platform_sdl.c`, `main.c` — Native runtime & SDL2 desktop host.
+- `tools/decompile_rom.py` — Capstone-based Motorola 68000 analyzer & C11 function map generator.
+- `docs/function_map.md` — Complete function inventory, subsystem breakdown, and Work RAM map.
+- `tests/test_alien_storm.c` — Automated CTest verification suite.
+
+## Prerequisites
+
+- **C11 compiler**: GCC or Clang
+- **CMake** (>= 3.16)
+- **Ninja**
+- **SDL2** development libraries (`SDL2`)
+- **Python 3** + system `libcapstone` (only needed if regenerating the function map via `tools/decompile_rom.py`)
+
+## Steps to Compile & Run (CMake + Ninja)
+
+1. **(Optional) Regenerate the function map and C11 stubs from the ROM:**
+   ```bash
+   python3 tools/decompile_rom.py
+   ```
+
+2. **Configure the build with CMake and Ninja:**
+   ```bash
+   cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+   ```
+
+3. **Compile:**
+   ```bash
+   cmake --build build
+   ```
+
+4. **Run the automated verification tests:**
+   ```bash
+   ctest --test-dir build --output-on-failure
+   ```
+
+5. **Run the playable native desktop build:**
+   ```bash
+   ./build/alien_storm
+   ```
+
+### Useful CLI Options
+
+```bash
+# List all 405 mapped functions
+./build/alien_storm --dump-funcs
+
+# Run headless for 600 frames and capture a 320x224 BMP screenshot
+./build/alien_storm --headless --frames 600 --screenshot build/title.bmp
+```
+
+## Controls (Player 1)
+
+| Mega Drive Input | Keyboard | Gamepad |
+| --- | --- | --- |
+| **D-Pad** | Arrow Keys or `W/A/S/D` | D-Pad / Left Stick |
+| **A** | `Z` or `J` | `X` |
+| **B** | `X` or `K` | `A` |
+| **C** | `C` or `L` | `B` |
+| **Start** | `Enter` or `Space` | `Start` |
+| **Quit** | `Esc` | — |

@@ -1,0 +1,159 @@
+#ifndef ALIEN_STORM_H
+#define ALIEN_STORM_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include "md_vdp.h"
+
+#define AS_EXPECTED_ROM_SIZE   524288u
+#define AS_EXPECTED_CHECKSUM   0xAAB5u
+#define AS_EXPECTED_SHA256     "d96bec6f16889a9cc313a1eb9e31e12022547ff6c9cceb2129db9f4adf38357e"
+#define AS_DEFAULT_ROM_PATH    "game/Alien Storm (World).md"
+
+/* Motorola 68000 Status Register bits */
+#define M68K_SR_C        0x0001u
+#define M68K_SR_V        0x0002u
+#define M68K_SR_Z        0x0004u
+#define M68K_SR_N        0x0008u
+#define M68K_SR_X        0x0010u
+#define M68K_SR_IPL_MASK 0x0700u
+#define M68K_SR_S        0x2000u
+
+/* Mega Drive 3-button Joypad logical bitmasks (1 = pressed) */
+#define MD_BTN_UP        (1u << 0)
+#define MD_BTN_DOWN      (1u << 1)
+#define MD_BTN_LEFT      (1u << 2)
+#define MD_BTN_RIGHT     (1u << 3)
+#define MD_BTN_B         (1u << 4)
+#define MD_BTN_C         (1u << 5)
+#define MD_BTN_A         (1u << 6)
+#define MD_BTN_START     (1u << 7)
+
+/* Alien Storm Work RAM (0xFFFF0000..0xFFFFFFFF) named addresses */
+#define AS_RAM_CLEAR_BASE       0xFFFFC800u
+#define AS_RAM_DMA_TRAMPOLINE   0xFFFFC900u
+#define AS_RAM_NEMESIS_TABLE    0xFFFFCA00u
+#define AS_RAM_P1_ENTITY        0xFFFFCE00u
+#define AS_RAM_P2_ENTITY        0xFFFFCE80u
+#define AS_RAM_VRAM_TILE_BASE   0xFFFFF300u
+#define AS_RAM_VDP_SHADOW       0xFFFFF302u
+#define AS_RAM_SPLIT_MODE       0xFFFFF30Bu
+#define AS_RAM_MAIN_STATE       0xFFFFF30Cu
+#define AS_RAM_HSCROLL_MODE     0xFFFFF30Eu
+#define AS_RAM_INPUT_P1_HELD    0xFFFFF330u
+#define AS_RAM_INPUT_P1_PRESSED 0xFFFFF331u
+#define AS_RAM_INPUT_P2_HELD    0xFFFFF332u
+#define AS_RAM_INPUT_P2_PRESSED 0xFFFFF333u
+#define AS_RAM_VBLANK_FLAG      0xFFFFF334u
+#define AS_RAM_VBLANK_SKIP      0xFFFFF335u
+#define AS_RAM_FRAME_TIMER      0xFFFFF336u
+#define AS_RAM_HSCROLL_BASE     0xFFFFF33Cu
+#define AS_RAM_VSCROLL_PACKED   0xFFFFF340u
+#define AS_RAM_PLC_BUFFER       0xFFFFF4E0u
+#define AS_RAM_PLC_QUEUE        0xFFFFF500u
+#define AS_RAM_SPRITE_BUF       0xFFFFF5A0u
+#define AS_RAM_HSCROLL_BUF      0xFFFFFA00u
+#define AS_RAM_HW_VERSION       0xFFFFFF00u
+#define AS_RAM_BTN_REMAP_PTR    0xFFFFFF02u
+#define AS_RAM_CTRL_DETECT      0xFFFFFF2Bu
+
+typedef struct md_cpu {
+    uint32_t d[8];
+    uint32_t a[8];
+    uint32_t pc;
+    uint32_t usp;
+    uint32_t ssp;
+    uint16_t sr;
+    uint64_t cycles;
+    bool     stopped;
+    bool     halted;
+} md_cpu_t;
+
+typedef struct md_io {
+    uint8_t data[3];
+    uint8_t ctrl[3];
+    uint8_t pad[2]; /* MD_BTN_* bitmask for Player 1 & Player 2 */
+} md_io_t;
+
+typedef struct md_audio {
+    uint8_t  z80_ram[0x2000];
+    bool     z80_busreq;
+    bool     z80_reset;
+    uint8_t  psg_vol[4];
+    uint16_t psg_tone[4];
+    uint8_t  psg_latch;
+    uint8_t  ym_addr[2];
+    uint8_t  ym_regs[2][256];
+    double   phase[4];
+    uint32_t last_sound_cmd;
+    uint32_t sound_cmd_count;
+} md_audio_t;
+
+typedef struct md_rom_info {
+    char     path[512];
+    size_t   size;
+    char     sha256_hex[65];
+    uint16_t header_checksum;
+    uint16_t computed_checksum;
+    char     console_name[17];
+    char     copyright[17];
+    char     serial[15];
+    bool     sha256_matches;
+    bool     checksum_matches;
+} md_rom_info_t;
+
+typedef struct md_system {
+    uint8_t       rom[AS_EXPECTED_ROM_SIZE];
+    uint8_t       wram[0x10000];
+    md_rom_info_t rom_info;
+    md_cpu_t      cpu;
+    md_vdp_t      vdp;
+    md_io_t       io;
+    md_audio_t    audio;
+    bool          tmss_unlocked;
+    bool          use_hand_decompiled;
+    uint64_t      frame_count;
+    uint64_t      vblank_count;
+    uint64_t      hand_calls;
+} md_system_t;
+
+/* ROM loading & SHA-256 verification (src/rom.c) */
+bool     as_rom_load(md_system_t *sys, const char *path);
+uint16_t as_rom_compute_checksum(const uint8_t *rom, size_t size);
+void     as_sha256_hex(const uint8_t *data, size_t len, char out_hex[65]);
+
+/* Mega Drive Bus & Hardware (src/md_bus.c) */
+void     md_system_init(md_system_t *sys);
+void     md_system_reset(md_system_t *sys);
+uint8_t  md_read8(md_system_t *sys, uint32_t addr);
+uint16_t md_read16(md_system_t *sys, uint32_t addr);
+uint32_t md_read32(md_system_t *sys, uint32_t addr);
+void     md_write8(md_system_t *sys, uint32_t addr, uint8_t val);
+void     md_write16(md_system_t *sys, uint32_t addr, uint16_t val);
+void     md_write32(md_system_t *sys, uint32_t addr, uint32_t val);
+
+/* Motorola 68000 Execution Engine (src/m68k_exec.c) */
+void     md_cpu_reset(md_system_t *sys);
+int      md_cpu_step(md_system_t *sys);
+void     md_cpu_trigger_irq(md_system_t *sys, int level);
+void     md_cpu_call_subroutine(md_system_t *sys, uint32_t target_addr);
+void     md_system_run_frame(md_system_t *sys);
+void     md_cpu_push16(md_system_t *sys, uint16_t val);
+void     md_cpu_push32(md_system_t *sys, uint32_t val);
+uint16_t md_cpu_pop16(md_system_t *sys);
+uint32_t md_cpu_pop32(md_system_t *sys);
+void     md_cpu_set_sr(md_system_t *sys, uint16_t new_sr);
+
+/* Audio (src/md_audio.c) */
+void     md_audio_reset(md_audio_t *audio);
+void     md_audio_psg_write(md_audio_t *audio, uint8_t val);
+void     md_audio_ym_write(md_audio_t *audio, uint32_t addr, uint8_t val);
+uint8_t  md_audio_ym_read(const md_audio_t *audio, uint32_t addr);
+void     md_audio_generate_samples(md_audio_t *audio, int16_t *out_stereo, size_t frames, int sample_rate);
+
+/* SDL2 Platform Frontend (src/platform_sdl.c) */
+int      as_platform_run_sdl(md_system_t *sys, int max_frames, const char *screenshot_path);
+
+#endif /* ALIEN_STORM_H */
