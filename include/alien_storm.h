@@ -129,6 +129,10 @@ typedef struct md_audio {
     uint32_t dac_wr;
     uint32_t dac_rd;
     double   phase[4];
+    double   lpf_l1, lpf_l2;
+    double   lpf_r1, lpf_r2;
+    double   dc_prev_in_l, dc_prev_out_l;
+    double   dc_prev_in_r, dc_prev_out_r;
     uint32_t last_sound_cmd;
     uint32_t sound_cmd_count;
     uint32_t ym_write_count;

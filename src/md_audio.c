@@ -11,6 +11,16 @@ static const double s_two_pi = 6.28318530717958647692;
 static const double s_ym_clock = 7670454.0;
 static const double s_psg_clock = 3579545.0 / 32.0;
 
+/* YM2612 operator feedback scale (applied to 0.5 * (prev0 + prev1)) */
+static const double s_fb_table[8] = {
+    0.0, 0.12, 0.24, 0.45, 0.85, 1.40, 2.00, 2.65
+};
+
+/* Approximate YM2612 detune offsets in Hz */
+static const double s_dt_table[8] = {
+    0.0, 0.35, 0.70, 1.15, 0.0, -0.35, -0.70, -1.15
+};
+
 void md_audio_reset(md_audio_t *audio) {
     memset(audio, 0, sizeof(*audio));
     md_z80_reset(&audio->z80);
@@ -124,9 +134,13 @@ void md_audio_ym_write(md_audio_t *audio, uint32_t addr, uint8_t val) {
                         if (o->env_state == 0 || o->env_state == 4) {
                             o->env_state = 1; /* Attack */
                             o->phase = 0.0;
+                            o->prev_out[0] = 0.0;
+                            o->prev_out[1] = 0.0;
                             if (o->ar >= 30u) {
                                 o->env = 1.0;
                                 o->env_state = 2;
+                            } else if (o->env_state == 0) {
+                                o->env = 0.0;
                             }
                         }
                     } else {
@@ -206,10 +220,10 @@ static inline double step_ym_op(ym_op_t *o, double base_freq, double mod, double
         return 0.0;
     }
 
-    /* Envelope step (exponential-like Mega Drive ADSR rates) */
+    /* Envelope step (exponential Mega Drive ADSR rates) */
     if (o->env_state == 1) { /* Attack */
         if (o->ar > 0) {
-            double rate = pow(2.0, (double)o->ar * 0.35) * inv_sr * 1.5;
+            double rate = pow(2.0, (double)o->ar * 0.35) * inv_sr * 1.6;
             o->env += rate;
             if (o->env >= 1.0) {
                 o->env = 1.0;
@@ -220,7 +234,7 @@ static inline double step_ym_op(ym_op_t *o, double base_freq, double mod, double
         double sl_level = (o->sl == 15u) ? 0.0 : pow(10.0, -(double)o->sl * 0.15);
         if (o->d1r > 0) {
             double rate = pow(2.0, (double)o->d1r * 0.25) * inv_sr * 0.25;
-            o->env -= rate * (o->env + 0.02);
+            o->env -= rate * (o->env + 0.015);
         }
         if (o->env <= sl_level) {
             o->env = sl_level;
@@ -237,8 +251,8 @@ static inline double step_ym_op(ym_op_t *o, double base_freq, double mod, double
             }
         }
     } else if (o->env_state == 4) { /* Release */
-        double rate = pow(2.0, (double)(o->rr * 2 + 1) * 0.28) * inv_sr * 0.4;
-        o->env -= rate * (o->env + 0.02);
+        double rate = pow(2.0, (double)(o->rr * 2 + 1) * 0.28) * inv_sr * 0.45;
+        o->env -= rate * (o->env + 0.015);
         if (o->env <= 0.0005) {
             o->env = 0.0;
             o->env_state = 0;
@@ -247,12 +261,15 @@ static inline double step_ym_op(ym_op_t *o, double base_freq, double mod, double
     }
 
     double mult = (o->mul == 0u) ? 0.5 : (double)o->mul;
-    o->phase += base_freq * mult * inv_sr;
+    double freq = base_freq * mult + s_dt_table[o->dt & 7u];
+    if (freq < 0.0) freq = 0.0;
+    o->phase += freq * inv_sr;
     if (o->phase >= 1.0) {
         o->phase -= floor(o->phase);
     }
 
-    double fb = (fb_scale > 0.0) ? ((o->prev_out[0] + o->prev_out[1]) * fb_scale) : 0.0;
+    /* 2-sample average feedback (matches YM2612 hardware anti-oscillation) */
+    double fb = (fb_scale > 0.0) ? (0.5 * (o->prev_out[0] + o->prev_out[1]) * fb_scale) : 0.0;
     double tl_amp = (o->tl >= 127u) ? 0.0 : pow(10.0, -(double)o->tl * 0.0375);
     double out = sin(s_two_pi * o->phase + mod + fb) * o->env * tl_amp;
 
@@ -265,11 +282,11 @@ static void render_ym_channel(ym_ch_t *ch, double inv_sr, double *out_l, double 
     if (ch->fnum == 0u) return;
     /* YM2612 frequency: F = (Fnum * clock) / (144 * 2^(21 - block)) */
     double base_freq = ((double)ch->fnum * s_ym_clock) / (144.0 * (double)(1u << (21u - ch->block)));
-    double fb_scale = (ch->fb == 0u) ? 0.0 : (double)(1u << ch->fb) * 0.03;
+    double fb_scale = s_fb_table[ch->fb & 7u];
 
     double o1 = step_ym_op(&ch->op[0], base_freq, 0.0, fb_scale, inv_sr);
     double o2, o3, o4, sample = 0.0;
-    const double mod_idx = 3.5;
+    const double mod_idx = 2.6;
 
     switch (ch->alg & 7u) {
         case 0:
@@ -322,8 +339,8 @@ static void render_ym_channel(ym_ch_t *ch, double inv_sr, double *out_l, double 
             break;
     }
 
-    if (ch->pan_l) *out_l += sample * 0.28;
-    if (ch->pan_r) *out_r += sample * 0.28;
+    if (ch->pan_l) *out_l += sample * 0.30;
+    if (ch->pan_r) *out_r += sample * 0.30;
 }
 
 void md_audio_generate_samples(md_audio_t *audio, int16_t *out_stereo, size_t frames, int sample_rate) {
@@ -332,30 +349,35 @@ void md_audio_generate_samples(md_audio_t *audio, int16_t *out_stereo, size_t fr
     }
     const double inv_sr = 1.0 / (double)sample_rate;
 
-    /* Compute DAC ring stride to stretch/consume buffered Z80 DAC writes across this frame */
+    /* Mega Drive analog 2-stage low-pass filter (~6.5 kHz cutoff) */
+    const double lpf_alpha = 0.42;
+
+    /* Linearly interpolate buffered Z80 DAC samples across this frame */
     uint32_t dac_avail = audio->dac_wr - audio->dac_rd;
-    double dac_pos = (double)audio->dac_rd;
-    double dac_step = (dac_avail > 0u) ? ((double)dac_avail / (double)frames) : 0.0;
     if (dac_avail > 2048u) {
         audio->dac_rd = audio->dac_wr - 1024u;
         dac_avail = 1024u;
-        dac_pos = (double)audio->dac_rd;
-        dac_step = (double)dac_avail / (double)frames;
     }
+    double dac_pos = (double)audio->dac_rd;
+    double dac_step = (dac_avail > 1u) ? ((double)(dac_avail - 1u) / (double)frames) : 0.0;
 
     for (size_t i = 0; i < frames; ++i) {
         double mix_l = 0.0;
         double mix_r = 0.0;
 
-        /* 1. YM2612 6 FM channels (channel 5 replaced by DAC when dac_enable is set) */
+        /* 1. YM2612 6 FM channels (channel 5 replaced by linearly interpolated DAC when enabled) */
         for (int ch = 0; ch < 6; ++ch) {
             if (ch == 5 && audio->dac_enable) {
-                uint8_t s = audio->dac_sample;
-                if (dac_avail > 0u) {
-                    s = audio->dac_ring[((uint32_t)dac_pos) & 2047u];
+                double s_val = (double)audio->dac_sample;
+                if (dac_avail > 1u) {
+                    uint32_t idx0 = (uint32_t)dac_pos;
+                    double frac = dac_pos - (double)idx0;
+                    uint8_t s0 = audio->dac_ring[idx0 & 2047u];
+                    uint8_t s1 = audio->dac_ring[(idx0 + 1u) & 2047u];
+                    s_val = (double)s0 + ((double)s1 - (double)s0) * frac;
                     dac_pos += dac_step;
                 }
-                double dac_v = ((double)s - 128.0) / 128.0 * 0.35;
+                double dac_v = (s_val - 128.0) / 128.0 * 0.30;
                 if (audio->ym_ch[5].pan_l) mix_l += dac_v;
                 if (audio->ym_ch[5].pan_r) mix_r += dac_v;
             } else {
@@ -368,7 +390,7 @@ void md_audio_generate_samples(md_audio_t *audio, int16_t *out_stereo, size_t fr
         for (int ch = 0; ch < 3; ++ch) {
             uint8_t att = audio->psg_vol[ch] & 0x0Fu;
             if (att < 0x0Fu && audio->psg_tone[ch] > 1u) {
-                double amp = pow(10.0, -(double)att * 0.1) * 0.12;
+                double amp = pow(10.0, -(double)att * 0.1) * 0.10;
                 double freq = s_psg_clock / (double)audio->psg_tone[ch];
                 audio->phase[ch] += freq * inv_sr;
                 if (audio->phase[ch] >= 1.0) {
@@ -379,7 +401,7 @@ void md_audio_generate_samples(md_audio_t *audio, int16_t *out_stereo, size_t fr
         }
         uint8_t n_att = audio->psg_vol[3] & 0x0Fu;
         if (n_att < 0x0Fu) {
-            double amp = pow(10.0, -(double)n_att * 0.1) * 0.10;
+            double amp = pow(10.0, -(double)n_att * 0.1) * 0.07;
             uint16_t div = 16u << (audio->psg_noise_ctrl & 3u);
             if ((audio->psg_noise_ctrl & 3u) == 3u) {
                 div = (audio->psg_tone[2] > 0u) ? audio->psg_tone[2] : 16u;
@@ -398,8 +420,23 @@ void md_audio_generate_samples(md_audio_t *audio, int16_t *out_stereo, size_t fr
         mix_l += psg_mix;
         mix_r += psg_mix;
 
-        int32_t sl = (int32_t)(mix_l * 24000.0);
-        int32_t sr = (int32_t)(mix_r * 24000.0);
+        /* 3. DC-blocking filter (~15 Hz high-pass) to eliminate DAC/envelope DC offsets */
+        double dcl = mix_l - audio->dc_prev_in_l + 0.996 * audio->dc_prev_out_l;
+        audio->dc_prev_in_l = mix_l;
+        audio->dc_prev_out_l = dcl;
+
+        double dcr = mix_r - audio->dc_prev_in_r + 0.996 * audio->dc_prev_out_r;
+        audio->dc_prev_in_r = mix_r;
+        audio->dc_prev_out_r = dcr;
+
+        /* 4. 2-pole Mega Drive analog low-pass filter (~6.5 kHz) to tame FM/DAC aliasing */
+        audio->lpf_l1 += lpf_alpha * (dcl - audio->lpf_l1);
+        audio->lpf_l2 += lpf_alpha * (audio->lpf_l1 - audio->lpf_l2);
+        audio->lpf_r1 += lpf_alpha * (dcr - audio->lpf_r1);
+        audio->lpf_r2 += lpf_alpha * (audio->lpf_r1 - audio->lpf_r2);
+
+        int32_t sl = (int32_t)(audio->lpf_l2 * 24000.0);
+        int32_t sr = (int32_t)(audio->lpf_r2 * 24000.0);
         if (sl > 32767) sl = 32767;
         if (sl < -32768) sl = -32768;
         if (sr > 32767) sr = 32767;

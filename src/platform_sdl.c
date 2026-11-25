@@ -90,12 +90,13 @@ int as_platform_run_sdl(md_system_t *sys, int max_frames, const char *screenshot
         }
     }
 
-    int16_t audio_buf[735 * 2];
+    int16_t audio_buf[800 * 2];
     bool running = true;
-    uint32_t frame_ms = 1000u / 60u;
+    const double perf_freq = (double)SDL_GetPerformanceFrequency();
+    const double target_frame_sec = 1.0 / 60.0;
+    uint64_t next_frame_ticks = SDL_GetPerformanceCounter();
 
     while (running) {
-        uint32_t frame_start = SDL_GetTicks();
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
             if (ev.type == SDL_QUIT) {
@@ -116,18 +117,32 @@ int as_platform_run_sdl(md_system_t *sys, int max_frames, const char *screenshot
         SDL_RenderCopy(renderer, texture, NULL, NULL);
         SDL_RenderPresent(renderer);
 
-        if (audio_dev != 0 && SDL_GetQueuedAudioSize(audio_dev) < 44100u * 4u / 10u) {
-            md_audio_generate_samples(&sys->audio, audio_buf, 735u, 44100);
-            SDL_QueueAudio(audio_dev, audio_buf, sizeof(audio_buf));
+        if (audio_dev != 0) {
+            /* Keep ~25-45 ms queued; adapt sample count smoothly instead of dropping frames */
+            uint32_t queued = SDL_GetQueuedAudioSize(audio_dev);
+            size_t samples = 735u;
+            if (queued > 44100u * 4u / 16u) {
+                samples = 720u;
+            } else if (queued < 44100u * 4u / 45u) {
+                samples = 750u;
+            }
+            md_audio_generate_samples(&sys->audio, audio_buf, samples, 44100);
+            SDL_QueueAudio(audio_dev, audio_buf, (Uint32)(samples * 2u * sizeof(int16_t)));
         }
 
         if (max_frames > 0 && (int)sys->frame_count >= max_frames) {
             running = false;
         }
 
-        uint32_t elapsed = SDL_GetTicks() - frame_start;
-        if (elapsed < frame_ms) {
-            SDL_Delay(frame_ms - elapsed);
+        next_frame_ticks += (uint64_t)(target_frame_sec * perf_freq);
+        uint64_t now = SDL_GetPerformanceCounter();
+        if (next_frame_ticks > now) {
+            double rem_ms = ((double)(next_frame_ticks - now) / perf_freq) * 1000.0;
+            if (rem_ms >= 1.0) {
+                SDL_Delay((Uint32)rem_ms);
+            }
+        } else {
+            next_frame_ticks = now;
         }
     }
 
