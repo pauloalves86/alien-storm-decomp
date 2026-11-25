@@ -38,17 +38,24 @@ static uint8_t poll_gamepad(SDL_GameController *ctrl) {
     return pad;
 }
 
-int as_platform_run_sdl(md_system_t *sys, int max_frames, const char *screenshot_path) {
+int as_platform_run_sdl(md_system_t *sys, const as_config_t *cfg,
+                        int max_frames, const char *screenshot_path) {
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER) != 0) {
         fprintf(stderr, "SDL_Init failed: %s\n", SDL_GetError());
         return 1;
     }
 
+    int scale = (cfg && cfg->scale >= 2 && cfg->scale <= 5) ? cfg->scale : 3;
+    Uint32 win_flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_SHOWN;
+    if (cfg && cfg->fullscreen) {
+        win_flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
+    }
+
     SDL_Window *window = SDL_CreateWindow(
         "Alien Storm (Mega Drive — C11 Decompilation)",
         SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-        MD_VDP_WIDTH * 3, MD_VDP_HEIGHT * 3,
-        SDL_WINDOW_RESIZABLE | SDL_WINDOW_SHOWN
+        MD_VDP_WIDTH * scale, MD_VDP_HEIGHT * scale,
+        win_flags
     );
     if (!window) {
         fprintf(stderr, "SDL_CreateWindow failed: %s\n", SDL_GetError());

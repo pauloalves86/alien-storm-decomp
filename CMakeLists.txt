@@ -9,6 +9,7 @@ find_package(SDL2 REQUIRED)
 
 add_library(alien_storm_core STATIC
     src/rom.c
+    src/config.c
     src/md_bus.c
     src/md_vdp.c
     src/md_z80.c
@@ -41,6 +42,7 @@ target_link_libraries(alien_storm_core PUBLIC m)
 
 add_executable(alien_storm
     src/main.c
+    src/launcher.c
     src/platform_sdl.c
 )
 

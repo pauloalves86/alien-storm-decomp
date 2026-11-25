@@ -66,14 +66,18 @@ Place your legal dump of the game inside the `game/` directory. The project veri
    ctest --test-dir build --output-on-failure
    ```
 
-5. **Run the playable native desktop build:**
+5. **Run the playable native desktop build (opens the interactive Launcher):**
    ```bash
    ./build/alien_storm
    ```
+   The launcher lets you type/paste/drag-and-drop a ROM path or open the native system file selector (`kdialog` / `zenity`), verifies the ROM's SHA-256 and checksum live, lets you choose window resolution (`2x–5x`) or fullscreen, toggle the mods/texture-pack slot, and saves your settings to `~/.config/alien-storm/config.ini`.
 
 ### Useful CLI Options
 
 ```bash
+# Skip the launcher and boot directly into the game at 4x scale
+./build/alien_storm --no-launcher --scale 4
+
 # List all 405 mapped functions
 ./build/alien_storm --dump-funcs
 

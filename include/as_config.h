@@ -1,0 +1,23 @@
+#ifndef AS_CONFIG_H
+#define AS_CONFIG_H
+
+#include <stdbool.h>
+#include <stddef.h>
+
+typedef struct as_config {
+    char rom_path[512];
+    char mods_dir[512];
+    int  scale;        /* 2..5 (default 3 -> 960x672) */
+    bool fullscreen;
+    bool enable_mods;
+} as_config_t;
+
+void as_config_defaults(as_config_t *cfg);
+void as_config_get_path(char *out_path, size_t out_size);
+bool as_config_load(as_config_t *cfg, const char *path);
+bool as_config_save(const as_config_t *cfg, const char *path);
+
+/* Opens the interactive SDL2 launcher window. Returns true if user clicked Play. */
+bool as_launcher_run(as_config_t *cfg);
+
+#endif /* AS_CONFIG_H */

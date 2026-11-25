@@ -107,6 +107,27 @@ static int test_boot_and_render(md_system_t *sys) {
     return 0;
 }
 
+static int test_config_roundtrip(void) {
+    const char *tmp_cfg = "/tmp/alien_storm_test_cfg.ini";
+    as_config_t a, b;
+    as_config_defaults(&a);
+    snprintf(a.rom_path, sizeof(a.rom_path), "/custom/path/Alien Storm.md");
+    snprintf(a.mods_dir, sizeof(a.mods_dir), "/custom/mods");
+    a.scale = 4;
+    a.fullscreen = true;
+    a.enable_mods = true;
+
+    CHECK(as_config_save(&a, tmp_cfg), "Config saves cleanly");
+    as_config_defaults(&b);
+    CHECK(as_config_load(&b, tmp_cfg), "Config loads cleanly");
+    CHECK(strcmp(a.rom_path, b.rom_path) == 0, "rom_path round-trips");
+    CHECK(strcmp(a.mods_dir, b.mods_dir) == 0, "mods_dir round-trips");
+    CHECK(b.scale == 4 && b.fullscreen && b.enable_mods, "Display & mods flags round-trip");
+    remove(tmp_cfg);
+    printf("[PASS] test_config_roundtrip\n");
+    return 0;
+}
+
 int main(int argc, char **argv) {
     const char *rom_path = (argc > 1) ? argv[1] : AS_DEFAULT_ROM_PATH;
     md_system_t *sys = calloc(1, sizeof(md_system_t));
@@ -117,6 +138,7 @@ int main(int argc, char **argv) {
     md_system_init(sys);
 
     int rc = 0;
+    rc |= test_config_roundtrip();
     rc |= test_rom_identity(sys, rom_path);
     rc |= test_function_map();
     if (rc == 0) {

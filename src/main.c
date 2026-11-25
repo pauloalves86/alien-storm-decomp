@@ -1,5 +1,6 @@
 #include "alien_storm.h"
 #include "alien_storm_funcs.h"
+#include "as_config.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -8,6 +9,10 @@
 static void print_usage(const char *prog) {
     printf("Usage: %s [options]\n", prog);
     printf("  --rom <path>          Path to Alien Storm (World).md (default: %s)\n", AS_DEFAULT_ROM_PATH);
+    printf("  --launcher            Open the graphical launcher window (default when not headless)\n");
+    printf("  --no-launcher         Skip the launcher and boot directly into the game\n");
+    printf("  --scale <2..5>        Window resolution multiplier (default: 3 -> 960x672)\n");
+    printf("  --fullscreen          Start in borderless fullscreen mode\n");
     printf("  --headless            Run without opening an SDL2 window\n");
     printf("  --frames <N>          Stop after N frames (default: unlimited in SDL, 300 in headless)\n");
     printf("  --screenshot <path>   Save final VDP framebuffer as 24-bit BMP\n");
@@ -16,15 +21,32 @@ static void print_usage(const char *prog) {
 }
 
 int main(int argc, char **argv) {
-    const char *rom_path = AS_DEFAULT_ROM_PATH;
+    as_config_t cfg;
+    as_config_defaults(&cfg);
+
+    char cfg_path[512];
+    as_config_get_path(cfg_path, sizeof(cfg_path));
+    (void)as_config_load(&cfg, cfg_path);
+
     const char *screenshot_path = NULL;
     bool headless = false;
     bool dump_funcs = false;
+    bool force_launcher = false;
+    bool skip_launcher = false;
     int max_frames = -1;
 
     for (int i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "--rom") == 0 && i + 1 < argc) {
-            rom_path = argv[++i];
+            snprintf(cfg.rom_path, sizeof(cfg.rom_path), "%s", argv[++i]);
+        } else if (strcmp(argv[i], "--launcher") == 0) {
+            force_launcher = true;
+        } else if (strcmp(argv[i], "--no-launcher") == 0) {
+            skip_launcher = true;
+        } else if (strcmp(argv[i], "--scale") == 0 && i + 1 < argc) {
+            int s = atoi(argv[++i]);
+            if (s >= 2 && s <= 5) cfg.scale = s;
+        } else if (strcmp(argv[i], "--fullscreen") == 0) {
+            cfg.fullscreen = true;
         } else if (strcmp(argv[i], "--headless") == 0) {
             headless = true;
         } else if (strcmp(argv[i], "--frames") == 0 && i + 1 < argc) {
@@ -55,6 +77,13 @@ int main(int argc, char **argv) {
         return 0;
     }
 
+    bool use_launcher = !headless && (force_launcher || !skip_launcher);
+    if (use_launcher) {
+        if (!as_launcher_run(&cfg)) {
+            return 0; /* User closed launcher */
+        }
+    }
+
     md_system_t *sys = calloc(1, sizeof(md_system_t));
     if (!sys) {
         fprintf(stderr, "Out of memory\n");
@@ -62,9 +91,9 @@ int main(int argc, char **argv) {
     }
     md_system_init(sys);
 
-    if (!as_rom_load(sys, rom_path)) {
+    if (!as_rom_load(sys, cfg.rom_path)) {
         fprintf(stderr, "ERROR: Failed to load ROM '%s' (expected %u bytes)\n",
-                rom_path, AS_EXPECTED_ROM_SIZE);
+                cfg.rom_path, AS_EXPECTED_ROM_SIZE);
         free(sys);
         return 1;
     }
@@ -78,6 +107,9 @@ int main(int argc, char **argv) {
     printf("  Checksum: 0x%04X (header 0x%04X: %s)\n",
            sys->rom_info.computed_checksum, sys->rom_info.header_checksum,
            sys->rom_info.checksum_matches ? "OK" : "FAIL");
+    printf("  Display:  %dx%d (%s)\n",
+           MD_VDP_WIDTH * cfg.scale, MD_VDP_HEIGHT * cfg.scale,
+           cfg.fullscreen ? "fullscreen" : "windowed");
     printf("  Mapped:   %zu C11 functions\n", g_as_function_map_count);
 
     md_system_reset(sys);
@@ -103,7 +135,7 @@ int main(int argc, char **argv) {
             }
         }
     } else {
-        rc = as_platform_run_sdl(sys, max_frames, screenshot_path);
+        rc = as_platform_run_sdl(sys, &cfg, max_frames, screenshot_path);
     }
 
     free(sys);

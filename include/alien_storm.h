@@ -7,6 +7,7 @@
 
 #include "md_vdp.h"
 #include "md_z80.h"
+#include "as_config.h"
 
 #define AS_EXPECTED_ROM_SIZE   524288u
 #define AS_EXPECTED_CHECKSUM   0xAAB5u
@@ -217,6 +218,7 @@ uint8_t  md_audio_ym_read(const md_audio_t *audio, uint32_t addr);
 void     md_audio_generate_samples(md_audio_t *audio, int16_t *out_stereo, size_t frames, int sample_rate);
 
 /* SDL2 Platform Frontend (src/platform_sdl.c) */
-int      as_platform_run_sdl(md_system_t *sys, int max_frames, const char *screenshot_path);
+int      as_platform_run_sdl(md_system_t *sys, const as_config_t *cfg,
+                             int max_frames, const char *screenshot_path);
 
 #endif /* ALIEN_STORM_H */
