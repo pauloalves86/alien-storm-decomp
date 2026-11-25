@@ -150,10 +150,9 @@ void md_vdp_write_data(md_vdp_t *vdp, uint16_t val) {
         vdp->dma_count++;
         uint32_t len = (uint32_t)vdp->reg[19] | ((uint32_t)vdp->reg[20] << 8);
         if (len == 0u) len = 0x10000u;
-        uint8_t fill_lo = (uint8_t)(val & 0xFFu);
         uint8_t fill_hi = (uint8_t)(val >> 8);
-        vdp->vram[vdp->addr] = fill_lo;
-        vdp->addr = (uint16_t)(vdp->addr + vdp->reg[15]);
+        /* Hardware VDP DMA fill: first writes the full 16-bit word, then fills len bytes using fill_hi */
+        vdp_write_mem_word(vdp, val);
         for (uint32_t i = 0; i < len; ++i) {
             vdp->vram[vdp->addr ^ 1u] = fill_hi;
             vdp->addr = (uint16_t)(vdp->addr + vdp->reg[15]);
