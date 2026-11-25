@@ -1058,6 +1058,7 @@ void md_system_run_frame(md_system_t *sys) {
             }
         }
         md_audio_ym_step_timers(&sys->audio, z80_cycles_per_line);
+        md_audio_step_scanline(&sys->audio);
         if (line < MD_VDP_HEIGHT) {
             md_vdp_render_scanline(&sys->vdp, line);
         }

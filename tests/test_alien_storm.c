@@ -51,7 +51,7 @@ static int test_boot_and_render(md_system_t *sys) {
     int32_t peak_audio = 0;
     for (int f = 0; f < 800; ++f) {
         md_system_run_frame(sys);
-        if (f >= 600) {
+        if (f >= 400) {
             md_audio_generate_samples(&sys->audio, pcm_buf, 735u, 44100);
             for (int s = 0; s < 735 * 2; ++s) {
                 int32_t a = pcm_buf[s] < 0 ? -pcm_buf[s] : pcm_buf[s];

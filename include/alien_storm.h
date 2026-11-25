@@ -82,27 +82,32 @@ typedef struct ym_op {
     uint8_t  dt;
     uint8_t  mul;
     uint8_t  tl;
+    uint8_t  ksr;
     uint8_t  ar;
+    uint8_t  am;
     uint8_t  d1r;
     uint8_t  d2r;
     uint8_t  rr;
     uint8_t  sl;
-    double   phase;
-    double   env;       /* 0.0 (silent) .. 1.0 (full) */
-    int      env_state; /* 0=off, 1=attack, 2=decay1, 3=decay2, 4=release */
-    double   prev_out[2];
+    uint32_t phase;      /* 20-bit YM2612 phase counter */
+    uint16_t eg_att;     /* 10-bit YM2612 attenuation: 0 (max vol) .. 1023 (silent) */
+    int      eg_state;   /* 0=off, 1=attack, 2=decay1, 3=decay2, 4=release */
+    int32_t  prev_out[2];/* 14-bit signed YM2612 operator outputs */
 } ym_op_t;
 
 typedef struct ym_ch {
     uint16_t fnum;
     uint8_t  block;
     uint8_t  fnum_hi_latch;
+    uint8_t  kc;         /* 5-bit key code */
     uint8_t  alg;
     uint8_t  fb;
     bool     pan_l;
     bool     pan_r;
     ym_op_t  op[4];
 } ym_ch_t;
+
+#define MD_AUDIO_FIFO_FRAMES 4096u
 
 typedef struct md_audio {
     uint8_t  z80_ram[0x2000];
@@ -122,17 +127,24 @@ typedef struct md_audio {
     uint8_t  ym_timer_ctrl;
     double   ym_timer_a_cnt;
     double   ym_timer_b_cnt;
+    uint32_t ym_eg_timer;
+    uint32_t ym_eg_cnt;
+    double   ym_sample_acc;
+    double   out_sample_acc;
+    int32_t  ym_last_l;
+    int32_t  ym_last_r;
     ym_ch_t  ym_ch[6];
     bool     dac_enable;
     uint8_t  dac_sample;
-    uint8_t  dac_ring[2048];
     uint32_t dac_wr;
-    uint32_t dac_rd;
     double   phase[4];
     double   lpf_l1, lpf_l2;
     double   lpf_r1, lpf_r2;
     double   dc_prev_in_l, dc_prev_out_l;
     double   dc_prev_in_r, dc_prev_out_r;
+    int16_t  fifo[MD_AUDIO_FIFO_FRAMES * 2u];
+    uint32_t fifo_wr;
+    uint32_t fifo_rd;
     uint32_t last_sound_cmd;
     uint32_t sound_cmd_count;
     uint32_t ym_write_count;
@@ -198,6 +210,7 @@ void     md_cpu_set_sr(md_system_t *sys, uint16_t new_sr);
 void     md_audio_reset(md_audio_t *audio);
 void     md_audio_z80_tick(md_audio_t *audio);
 void     md_audio_ym_step_timers(md_audio_t *audio, int z80_cycles);
+void     md_audio_step_scanline(md_audio_t *audio);
 void     md_audio_psg_write(md_audio_t *audio, uint8_t val);
 void     md_audio_ym_write(md_audio_t *audio, uint32_t addr, uint8_t val);
 uint8_t  md_audio_ym_read(const md_audio_t *audio, uint32_t addr);
