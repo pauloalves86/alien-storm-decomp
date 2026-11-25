@@ -165,6 +165,57 @@ void md_vdp_write_data(md_vdp_t *vdp, uint16_t val) {
     vdp_write_mem_word(vdp, val);
 }
 
+static bool is_window_pixel(const md_vdp_t *vdp, int x, int line) {
+    bool down = (vdp->reg[18] & 0x80u) != 0;
+    int vp = (vdp->reg[18] & 0x1Fu) * 8;
+    if (down ? (line >= vp) : (line < vp)) {
+        return true;
+    }
+    bool right = (vdp->reg[17] & 0x80u) != 0;
+    int hp = (vdp->reg[17] & 0x1Fu) * 16;
+    if (right) {
+        return x >= hp;
+    }
+    return x < hp;
+}
+
+static void render_window_line(const md_vdp_t *vdp, int line, int width,
+                               uint8_t *line_color, uint8_t *line_prio) {
+    bool h40 = (vdp->reg[12] & 1u) != 0;
+    uint16_t win_base = (uint16_t)((vdp->reg[3] & (h40 ? 0x3Cu : 0x3Eu)) << 10);
+    int win_w = h40 ? 64 : 32;
+    int cell_y = line >> 3;
+
+    for (int x = 0; x < width; ++x) {
+        if (!is_window_pixel(vdp, x, line)) {
+            continue;
+        }
+        int cell_x = x >> 3;
+        uint16_t entry_addr = (uint16_t)((win_base + (cell_y * win_w + cell_x) * 2) & 0xFFFEu);
+        uint16_t entry = (uint16_t)(((uint16_t)vdp->vram[entry_addr] << 8) | vdp->vram[entry_addr + 1]);
+
+        uint8_t prio = (entry >> 15) & 1u;
+        uint8_t pal = (entry >> 13) & 3u;
+        bool vflip = (entry & 0x1000u) != 0;
+        bool hflip = (entry & 0x0800u) != 0;
+        uint16_t tile = entry & 0x07FFu;
+
+        int px = hflip ? (7 - (x & 7)) : (x & 7);
+        int py = vflip ? (7 - (line & 7)) : (line & 7);
+
+        uint16_t tile_addr = (uint16_t)((tile * 32u + (uint16_t)py * 4u + (uint16_t)(px >> 1)) & 0xFFFFu);
+        uint8_t byte = vdp->vram[tile_addr];
+        uint8_t pix = (px & 1) ? (byte & 0x0Fu) : (byte >> 4);
+        if (pix != 0u) {
+            uint8_t new_prio = (uint8_t)(prio ? 5u : 2u);
+            if (new_prio >= line_prio[x]) {
+                line_color[x] = (uint8_t)((pal << 4) | pix);
+                line_prio[x] = new_prio;
+            }
+        }
+    }
+}
+
 static void render_plane_line(const md_vdp_t *vdp, int line, int width,
                               uint16_t nt_base, int plane_idx,
                               uint8_t *line_color, uint8_t *line_prio) {
@@ -185,6 +236,9 @@ static void render_plane_line(const md_vdp_t *vdp, int line, int width,
     bool vscroll_2cell = (vdp->reg[11] & 4u) != 0;
 
     for (int x = 0; x < width; ++x) {
+        if (plane_idx == 0 && is_window_pixel(vdp, x, line)) {
+            continue; /* Window Plane replaces Plane A in the window region */
+        }
         int col_pair = vscroll_2cell ? (x >> 4) : 0;
         int vs_idx = col_pair * 2 + plane_idx;
         int vscroll = (vs_idx < 40) ? (vdp->vsram[vs_idx] & 0x3FF) : 0;
@@ -307,6 +361,7 @@ void md_vdp_render_scanline(md_vdp_t *vdp, int line) {
 
     render_plane_line(vdp, line, width, plane_b_base, 1, line_color, line_prio);
     render_plane_line(vdp, line, width, plane_a_base, 0, line_color, line_prio);
+    render_window_line(vdp, line, width, line_color, line_prio);
     render_sprites_line(vdp, line, width, line_color, line_prio);
 
     for (int x = 0; x < width; ++x) {
