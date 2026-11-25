@@ -363,10 +363,14 @@ void md_vdp_render_scanline(md_vdp_t *vdp, int line) {
     render_window_line(vdp, line, width, line_color, line_prio);
     render_sprites_line(vdp, line, width, line_color, line_prio);
 
-    for (int x = 0; x < width; ++x) {
-        dst[x] = vdp->palette_argb[line_color[x] & 63u];
+    int x_offset = (MD_VDP_WIDTH - width) / 2;
+    for (int x = 0; x < x_offset; ++x) {
+        dst[x] = bg_color;
     }
-    for (int x = width; x < MD_VDP_WIDTH; ++x) {
+    for (int x = 0; x < width; ++x) {
+        dst[x_offset + x] = vdp->palette_argb[line_color[x] & 63u];
+    }
+    for (int x = x_offset + width; x < MD_VDP_WIDTH; ++x) {
         dst[x] = bg_color;
     }
 }
