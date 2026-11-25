@@ -186,10 +186,17 @@ void md_write8(md_system_t *sys, uint32_t addr, uint8_t val) {
         }
         if (addr == 0xA11100u) {
             sys->audio.z80_busreq = (val & 1u) != 0;
+            if (!sys->audio.z80_busreq) {
+                md_audio_z80_tick(&sys->audio);
+            }
             return;
         }
         if (addr == 0xA11200u) {
-            sys->audio.z80_reset = (val & 1u) == 0;
+            bool new_reset = (val & 1u) == 0;
+            if (sys->audio.z80_reset && !new_reset) {
+                md_z80_reset(&sys->audio.z80);
+            }
+            sys->audio.z80_reset = new_reset;
             return;
         }
         if (addr >= 0xA14000u && addr < 0xA14004u) {
@@ -240,10 +247,17 @@ void md_write16(md_system_t *sys, uint32_t addr, uint16_t val) {
     }
     if (addr == 0xA11100u) {
         sys->audio.z80_busreq = (val & 0x0100u) != 0;
+        if (!sys->audio.z80_busreq) {
+            md_audio_z80_tick(&sys->audio);
+        }
         return;
     }
     if (addr == 0xA11200u) {
-        sys->audio.z80_reset = (val & 0x0100u) == 0;
+        bool new_reset = (val & 0x0100u) == 0;
+        if (sys->audio.z80_reset && !new_reset) {
+            md_z80_reset(&sys->audio.z80);
+        }
+        sys->audio.z80_reset = new_reset;
         return;
     }
     if (addr >= 0xA14000u && addr < 0xA14004u) {

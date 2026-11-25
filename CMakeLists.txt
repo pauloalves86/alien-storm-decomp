@@ -11,6 +11,7 @@ add_library(alien_storm_core STATIC
     src/rom.c
     src/md_bus.c
     src/md_vdp.c
+    src/md_z80.c
     src/md_audio.c
     src/m68k_exec.c
     src/boot.c

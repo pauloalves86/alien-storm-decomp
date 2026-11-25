@@ -46,15 +46,35 @@ static int test_function_map(void) {
 static int test_boot_and_render(md_system_t *sys) {
     md_system_reset(sys);
 
-    /* Run 360 frames (6 seconds) through boot -> Sega logo -> Title screen */
-    for (int f = 0; f < 360; ++f) {
+    /* Run 800 frames through boot -> Sega logo -> Title screen -> Press Start menu */
+    int16_t pcm_buf[735 * 2];
+    int32_t peak_audio = 0;
+    for (int f = 0; f < 800; ++f) {
         md_system_run_frame(sys);
+        if (f >= 600) {
+            md_audio_generate_samples(&sys->audio, pcm_buf, 735u, 44100);
+            for (int s = 0; s < 735 * 2; ++s) {
+                int32_t a = pcm_buf[s] < 0 ? -pcm_buf[s] : pcm_buf[s];
+                if (a > peak_audio) peak_audio = a;
+            }
+        }
     }
 
     CHECK(!sys->cpu.halted, "CPU did not halt during boot/checksum/render");
-    CHECK(sys->vblank_count > 100u, "VBlank interrupts firing regularly");
+    CHECK(sys->vblank_count > 500u, "VBlank interrupts firing regularly (no Z80 queue hang)");
     CHECK(sys->hand_calls > 100u, "Hand-decompiled C11 subsystem hooks invoked");
-    CHECK(sys->vdp.dma_count > 10u, "VDP DMA transfers executed");
+    CHECK(sys->vdp.dma_count > 100u, "VDP DMA transfers executed");
+    CHECK(sys->audio.z80.cycles > 1000000u, "Z80 sound driver CPU executed");
+    CHECK(sys->audio.ym_write_count > 100u, "Z80 sound driver drove YM2612 FM synthesizer");
+    CHECK(peak_audio > 500, "Synthesized stereo PCM audio is audible (non-silent)");
+
+    /* Press Start and advance 60 frames to verify title menu opens without hanging */
+    uint64_t vbl_before_start = sys->vblank_count;
+    for (int f = 0; f < 60; ++f) {
+        sys->io.pad[0] = (f < 4) ? MD_BTN_START : 0u;
+        md_system_run_frame(sys);
+    }
+    CHECK(sys->vblank_count >= vbl_before_start + 50u, "Game continues running smoothly after pressing Start");
 
     /* Verify RAM-resident DMA trampoline was installed at 0xFFFFC900 */
     uint32_t tramp0 = md_read32(sys, AS_RAM_DMA_TRAMPOLINE);
@@ -80,8 +100,10 @@ static int test_boot_and_render(md_system_t *sys) {
     }
     CHECK(diff_pixels > 500, "Rendered 320x224 framebuffer contains visible graphics");
 
-    printf("[PASS] test_boot_and_render (vblanks=%llu, dmas=%u, vram_bytes=%d, visible_px=%d)\n",
-           (unsigned long long)sys->vblank_count, sys->vdp.dma_count, non_zero_vram, diff_pixels);
+    printf("[PASS] test_boot_and_render (vblanks=%llu, dmas=%u, ym_writes=%u, psg_writes=%u, peak_pcm=%d, visible_px=%d)\n",
+           (unsigned long long)sys->vblank_count, sys->vdp.dma_count,
+           sys->audio.ym_write_count, sys->audio.psg_write_count,
+           (int)peak_audio, diff_pixels);
     return 0;
 }
 

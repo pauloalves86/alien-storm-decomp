@@ -6,6 +6,7 @@
 #include <stdint.h>
 
 #include "md_vdp.h"
+#include "md_z80.h"
 
 #define AS_EXPECTED_ROM_SIZE   524288u
 #define AS_EXPECTED_CHECKSUM   0xAAB5u
@@ -77,18 +78,61 @@ typedef struct md_io {
     uint8_t pad[2]; /* MD_BTN_* bitmask for Player 1 & Player 2 */
 } md_io_t;
 
+typedef struct ym_op {
+    uint8_t  dt;
+    uint8_t  mul;
+    uint8_t  tl;
+    uint8_t  ar;
+    uint8_t  d1r;
+    uint8_t  d2r;
+    uint8_t  rr;
+    uint8_t  sl;
+    double   phase;
+    double   env;       /* 0.0 (silent) .. 1.0 (full) */
+    int      env_state; /* 0=off, 1=attack, 2=decay1, 3=decay2, 4=release */
+    double   prev_out[2];
+} ym_op_t;
+
+typedef struct ym_ch {
+    uint16_t fnum;
+    uint8_t  block;
+    uint8_t  fnum_hi_latch;
+    uint8_t  alg;
+    uint8_t  fb;
+    bool     pan_l;
+    bool     pan_r;
+    ym_op_t  op[4];
+} ym_ch_t;
+
 typedef struct md_audio {
     uint8_t  z80_ram[0x2000];
+    md_z80_t z80;
     bool     z80_busreq;
     bool     z80_reset;
     uint8_t  psg_vol[4];
     uint16_t psg_tone[4];
+    uint8_t  psg_noise_ctrl;
+    uint16_t psg_lfsr;
     uint8_t  psg_latch;
     uint8_t  ym_addr[2];
     uint8_t  ym_regs[2][256];
+    uint8_t  ym_status;
+    uint16_t ym_timer_a_latch;
+    uint8_t  ym_timer_b_latch;
+    uint8_t  ym_timer_ctrl;
+    double   ym_timer_a_cnt;
+    double   ym_timer_b_cnt;
+    ym_ch_t  ym_ch[6];
+    bool     dac_enable;
+    uint8_t  dac_sample;
+    uint8_t  dac_ring[2048];
+    uint32_t dac_wr;
+    uint32_t dac_rd;
     double   phase[4];
     uint32_t last_sound_cmd;
     uint32_t sound_cmd_count;
+    uint32_t ym_write_count;
+    uint32_t psg_write_count;
 } md_audio_t;
 
 typedef struct md_rom_info {
@@ -148,6 +192,8 @@ void     md_cpu_set_sr(md_system_t *sys, uint16_t new_sr);
 
 /* Audio (src/md_audio.c) */
 void     md_audio_reset(md_audio_t *audio);
+void     md_audio_z80_tick(md_audio_t *audio);
+void     md_audio_ym_step_timers(md_audio_t *audio, int z80_cycles);
 void     md_audio_psg_write(md_audio_t *audio, uint8_t val);
 void     md_audio_ym_write(md_audio_t *audio, uint32_t addr, uint8_t val);
 uint8_t  md_audio_ym_read(const md_audio_t *audio, uint32_t addr);

@@ -1024,8 +1024,9 @@ void md_cpu_call_subroutine(md_system_t *sys, uint32_t target_addr) {
 }
 
 void md_system_run_frame(md_system_t *sys) {
-    /* NTSC Mega Drive: 262 scanlines/frame, ~488 68k cycles/scanline (~127,856 cycles/frame) */
+    /* NTSC Mega Drive: 262 scanlines/frame, ~488 68k cycles & ~228 Z80 cycles per scanline */
     const int cycles_per_line = 488;
+    const int z80_cycles_per_line = 228;
     sys->vdp.vblank_active = false;
     sys->vdp.vint_pending = false;
 
@@ -1034,13 +1035,13 @@ void md_system_run_frame(md_system_t *sys) {
         if (line == MD_VDP_HEIGHT) {
             sys->vdp.vblank_active = true;
             sys->vdp.vint_pending = true;
-            if (sys->vdp.reg[1] & 0x20u) {
-                md_cpu_trigger_irq(sys, 6);
+            if (!sys->audio.z80_reset) {
+                md_z80_irq(&sys->audio.z80);
             }
         }
         int ran = 0;
         while (ran < cycles_per_line) {
-            /* If VInt is pending and CPU enables interrupts (e.g. wait_vblank), fire immediately */
+            /* Fire VInt once per frame as soon as CPU enables interrupts (IPL < 6) */
             if (sys->vdp.vint_pending && (sys->vdp.reg[1] & 0x20u)) {
                 int ipl = (sys->cpu.sr >> 8) & 7;
                 if (ipl < 6) {
@@ -1050,6 +1051,13 @@ void md_system_run_frame(md_system_t *sys) {
             }
             ran += md_cpu_step(sys);
         }
+        if (!sys->audio.z80_reset && !sys->audio.z80_busreq) {
+            int zran = 0;
+            while (zran < z80_cycles_per_line) {
+                zran += md_z80_step(sys);
+            }
+        }
+        md_audio_ym_step_timers(&sys->audio, z80_cycles_per_line);
         if (line < MD_VDP_HEIGHT) {
             md_vdp_render_scanline(&sys->vdp, line);
         }
