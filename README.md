@@ -2,7 +2,7 @@
 
 <a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
 
-Decompilation and native C11 port of **Alien Storm (World)** for the Sega Mega Drive / Genesis, built with **CMake**, **Ninja**, and **SDL2**.
+Decompilation and native C11 port of **Alien Storm (World)** for the Sega Mega Drive / Genesis, built with **CMake**, **Ninja**, and **SDL3**.
 
 ## Supported ROM Dump
 
@@ -23,7 +23,7 @@ Place your legal dump of the game inside the `game/` directory. The ROM can also
 
 - `game/` — Original Mega Drive ROM dump (`Alien Storm (World).md`).
 - `include/` — Public C11 headers (`alien_storm.h`, `md_vdp.h`, `alien_storm_funcs.h`).
-- `src/` — Pure C11 decompiled game modules, complete 405-function registry, Mega Drive hardware/VDP/audio runtime, and SDL2 frontend:
+- `src/` — Pure C11 decompiled game modules, complete 405-function registry, Mega Drive hardware/VDP/audio runtime, and SDL3 frontend:
   - `boot.c` — TMSS unlock (`0x00020A`), ROM checksum check, WRAM/hardware init (`0x000322`).
   - `interrupts.c` — VBlank (`0x000420`), HBlank (`0x00051C`), and frame sync (`0x00051E`).
   - `main_loop.c` — Top-level 6-state dispatcher (`0x0003E8`, state table `0x000E30`).
@@ -33,7 +33,7 @@ Place your legal dump of the game inside the `game/` directory. The ROM can also
   - `sound.c` — Z80 sound driver upload (`0x001DCC` from `0x07E47A`) and Z80 bus control (`0x001F04`, `0x001F0E`).
   - `entities.c` — Entity/object pool management (`0x003DEC`).
   - `function_map.c` & `recomp_funcs_0..3.c` — Complete registry and C11 entry points for all 405 mapped 68000 functions (`0x000200–0x01DFFF`).
-  - `md_bus.c`, `md_vdp.c`, `md_audio.c`, `m68k_exec.c`, `rom.c`, `platform_sdl.c`, `main.c` — Native runtime & SDL2 desktop host.
+  - `md_bus.c`, `md_vdp.c`, `md_audio.c`, `m68k_exec.c`, `rom.c`, `platform_sdl.c`, `main.c` — Native runtime & SDL3 desktop host.
 - `tools/decompile_rom.py` — Capstone-based Motorola 68000 analyzer & C11 function map generator.
 - `docs/function_map.md` — Complete function inventory, subsystem breakdown, and Work RAM map.
 - `tests/test_alien_storm.c` — Automated CTest verification suite.
@@ -43,7 +43,7 @@ Place your legal dump of the game inside the `game/` directory. The ROM can also
 - **C11 compiler**: GCC or Clang
 - **CMake** (>= 3.16)
 - **Ninja**
-- **SDL2** development libraries (`SDL2`)
+- **SDL3** (3.2 or newer) development libraries (`SDL3`)
 - **Python 3** + system `libcapstone` (only needed if regenerating the function map via `tools/decompile_rom.py`)
 
 ## Steps to Compile & Run (CMake + Ninja)

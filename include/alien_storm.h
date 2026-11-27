@@ -226,7 +226,7 @@ void     md_audio_ym_write(md_audio_t *audio, uint32_t addr, uint8_t val);
 uint8_t  md_audio_ym_read(const md_audio_t *audio, uint32_t addr);
 void     md_audio_generate_samples(md_audio_t *audio, int16_t *out_stereo, size_t frames, int sample_rate);
 
-/* SDL2 Platform Frontend (src/platform_sdl.c) */
+/* SDL3 Platform Frontend (src/platform_sdl.c) */
 int      as_platform_run_sdl(md_system_t *sys, const as_config_t *cfg,
                              int max_frames, const char *screenshot_path);
 

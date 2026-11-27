@@ -15,7 +15,7 @@ static void print_usage(const char *prog) {
     printf("  --no-launcher         Skip the launcher and boot directly into the game\n");
     printf("  --scale <2..5>        Window resolution multiplier (default: 3 -> 960x672)\n");
     printf("  --fullscreen          Start in borderless fullscreen mode\n");
-    printf("  --headless            Run without opening an SDL2 window\n");
+    printf("  --headless            Run without opening a window\n");
     printf("  --frames <N>          Stop after N frames (default: unlimited in SDL, 300 in headless)\n");
     printf("  --screenshot <path>   Save final VDP framebuffer as 24-bit BMP\n");
     printf("  --dump-funcs          Print all mapped functions and exit\n");

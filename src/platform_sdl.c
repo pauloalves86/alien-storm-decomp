@@ -1,11 +1,11 @@
 #include "alien_storm.h"
 #include "as_log.h"
 
-#include <SDL.h>
+#include <SDL3/SDL.h>
 #include <stdio.h>
 #include <string.h>
 
-static uint8_t poll_keyboard_p1(const uint8_t *keys) {
+static uint8_t poll_keyboard_p1(const bool *keys) {
     uint8_t pad = 0u;
     if (keys[SDL_SCANCODE_UP]    || keys[SDL_SCANCODE_W]) pad |= MD_BTN_UP;
     if (keys[SDL_SCANCODE_DOWN]  || keys[SDL_SCANCODE_S]) pad |= MD_BTN_DOWN;
@@ -18,20 +18,21 @@ static uint8_t poll_keyboard_p1(const uint8_t *keys) {
     return pad;
 }
 
-static uint8_t poll_gamepad(SDL_GameController *ctrl) {
-    if (!ctrl) return 0u;
+/* Face buttons by position: West (Xbox X) -> A, South (Xbox A) -> B, East (Xbox B) -> C. */
+static uint8_t poll_gamepad(SDL_Gamepad *pad_dev) {
+    if (!pad_dev) return 0u;
     uint8_t pad = 0u;
-    if (SDL_GameControllerGetButton(ctrl, SDL_CONTROLLER_BUTTON_DPAD_UP))    pad |= MD_BTN_UP;
-    if (SDL_GameControllerGetButton(ctrl, SDL_CONTROLLER_BUTTON_DPAD_DOWN))  pad |= MD_BTN_DOWN;
-    if (SDL_GameControllerGetButton(ctrl, SDL_CONTROLLER_BUTTON_DPAD_LEFT))  pad |= MD_BTN_LEFT;
-    if (SDL_GameControllerGetButton(ctrl, SDL_CONTROLLER_BUTTON_DPAD_RIGHT)) pad |= MD_BTN_RIGHT;
-    if (SDL_GameControllerGetButton(ctrl, SDL_CONTROLLER_BUTTON_X))          pad |= MD_BTN_A;
-    if (SDL_GameControllerGetButton(ctrl, SDL_CONTROLLER_BUTTON_A))          pad |= MD_BTN_B;
-    if (SDL_GameControllerGetButton(ctrl, SDL_CONTROLLER_BUTTON_B))          pad |= MD_BTN_C;
-    if (SDL_GameControllerGetButton(ctrl, SDL_CONTROLLER_BUTTON_START))      pad |= MD_BTN_START;
+    if (SDL_GetGamepadButton(pad_dev, SDL_GAMEPAD_BUTTON_DPAD_UP))    pad |= MD_BTN_UP;
+    if (SDL_GetGamepadButton(pad_dev, SDL_GAMEPAD_BUTTON_DPAD_DOWN))  pad |= MD_BTN_DOWN;
+    if (SDL_GetGamepadButton(pad_dev, SDL_GAMEPAD_BUTTON_DPAD_LEFT))  pad |= MD_BTN_LEFT;
+    if (SDL_GetGamepadButton(pad_dev, SDL_GAMEPAD_BUTTON_DPAD_RIGHT)) pad |= MD_BTN_RIGHT;
+    if (SDL_GetGamepadButton(pad_dev, SDL_GAMEPAD_BUTTON_WEST))       pad |= MD_BTN_A;
+    if (SDL_GetGamepadButton(pad_dev, SDL_GAMEPAD_BUTTON_SOUTH))      pad |= MD_BTN_B;
+    if (SDL_GetGamepadButton(pad_dev, SDL_GAMEPAD_BUTTON_EAST))       pad |= MD_BTN_C;
+    if (SDL_GetGamepadButton(pad_dev, SDL_GAMEPAD_BUTTON_START))      pad |= MD_BTN_START;
 
-    Sint16 lx = SDL_GameControllerGetAxis(ctrl, SDL_CONTROLLER_AXIS_LEFTX);
-    Sint16 ly = SDL_GameControllerGetAxis(ctrl, SDL_CONTROLLER_AXIS_LEFTY);
+    Sint16 lx = SDL_GetGamepadAxis(pad_dev, SDL_GAMEPAD_AXIS_LEFTX);
+    Sint16 ly = SDL_GetGamepadAxis(pad_dev, SDL_GAMEPAD_AXIS_LEFTY);
     if (lx < -12000) pad |= MD_BTN_LEFT;
     if (lx >  12000) pad |= MD_BTN_RIGHT;
     if (ly < -12000) pad |= MD_BTN_UP;
@@ -40,28 +41,27 @@ static uint8_t poll_gamepad(SDL_GameController *ctrl) {
 }
 
 /* Back + Start together quits, so a controller player never needs a keyboard. */
-static bool quit_combo_held(SDL_GameController *ctrl) {
-    return ctrl &&
-           SDL_GameControllerGetButton(ctrl, SDL_CONTROLLER_BUTTON_BACK) &&
-           SDL_GameControllerGetButton(ctrl, SDL_CONTROLLER_BUTTON_START);
+static bool quit_combo_held(SDL_Gamepad *pad_dev) {
+    return pad_dev &&
+           SDL_GetGamepadButton(pad_dev, SDL_GAMEPAD_BUTTON_BACK) &&
+           SDL_GetGamepadButton(pad_dev, SDL_GAMEPAD_BUTTON_START);
 }
 
 int as_platform_run_sdl(md_system_t *sys, const as_config_t *cfg,
                         int max_frames, const char *screenshot_path) {
-    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER) != 0) {
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD)) {
         as_log_error("SDL_Init failed: %s\n", SDL_GetError());
         return AS_EXIT_VIDEO;
     }
 
     int scale = (cfg && cfg->scale >= 2 && cfg->scale <= 5) ? cfg->scale : 3;
-    Uint32 win_flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_SHOWN;
+    SDL_WindowFlags win_flags = SDL_WINDOW_RESIZABLE;
     if (cfg && cfg->fullscreen) {
-        win_flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
+        win_flags |= SDL_WINDOW_FULLSCREEN; /* borderless desktop fullscreen */
     }
 
     SDL_Window *window = SDL_CreateWindow(
         "Alien Storm (Mega Drive — C11 Decompilation)",
-        SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
         MD_VDP_WIDTH * scale, MD_VDP_HEIGHT * scale,
         win_flags
     );
@@ -71,11 +71,9 @@ int as_platform_run_sdl(md_system_t *sys, const as_config_t *cfg,
         return AS_EXIT_VIDEO;
     }
 
-    SDL_Renderer *renderer = SDL_CreateRenderer(
-        window, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC
-    );
+    SDL_Renderer *renderer = SDL_CreateRenderer(window, NULL);
     if (!renderer) {
-        renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE);
+        renderer = SDL_CreateRenderer(window, SDL_SOFTWARE_RENDERER);
     }
     if (!renderer) {
         as_log_error("SDL_CreateRenderer failed: %s\n", SDL_GetError());
@@ -83,7 +81,9 @@ int as_platform_run_sdl(md_system_t *sys, const as_config_t *cfg,
         SDL_Quit();
         return AS_EXIT_VIDEO;
     }
-    SDL_RenderSetLogicalSize(renderer, MD_VDP_WIDTH, MD_VDP_HEIGHT);
+    SDL_SetRenderVSync(renderer, 1);
+    SDL_SetRenderLogicalPresentation(renderer, MD_VDP_WIDTH, MD_VDP_HEIGHT,
+                                     SDL_LOGICAL_PRESENTATION_LETTERBOX);
 
     SDL_Texture *texture = SDL_CreateTexture(
         renderer,
@@ -91,20 +91,19 @@ int as_platform_run_sdl(md_system_t *sys, const as_config_t *cfg,
         SDL_TEXTUREACCESS_STREAMING,
         MD_VDP_WIDTH, MD_VDP_HEIGHT
     );
+    SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST);
 
-    SDL_AudioSpec want;
-    SDL_zero(want);
-    want.freq = 44100;
-    want.format = AUDIO_S16SYS;
-    want.channels = 2;
-    want.samples = 1024;
-    SDL_AudioDeviceID audio_dev = SDL_OpenAudioDevice(NULL, 0, &want, NULL, 0);
-    if (audio_dev != 0) {
-        SDL_PauseAudioDevice(audio_dev, 0);
+    const SDL_AudioSpec spec = { SDL_AUDIO_S16, 2, 44100 };
+    SDL_AudioStream *audio = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK,
+                                                       &spec, NULL, NULL);
+    if (audio) {
+        SDL_ResumeAudioStreamDevice(audio);
+    } else {
+        as_log_error("No audio: %s\n", SDL_GetError());
     }
 
-    /* Pads present at start arrive as SDL_CONTROLLERDEVICEADDED events too. */
-    SDL_GameController *controllers[2] = { NULL, NULL };
+    /* Pads present at start arrive as SDL_EVENT_GAMEPAD_ADDED events too. */
+    SDL_Gamepad *controllers[2] = { NULL, NULL };
 
     int16_t audio_buf[800 * 2];
     bool running = true;
@@ -115,31 +114,24 @@ int as_platform_run_sdl(md_system_t *sys, const as_config_t *cfg,
     while (running) {
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
-            if (ev.type == SDL_QUIT) {
+            if (ev.type == SDL_EVENT_QUIT) {
                 running = false;
-            } else if (ev.type == SDL_KEYDOWN && ev.key.keysym.sym == SDLK_ESCAPE) {
+            } else if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.key == SDLK_ESCAPE) {
                 running = false;
-            } else if (ev.type == SDL_CONTROLLERDEVICEADDED) {
+            } else if (ev.type == SDL_EVENT_GAMEPAD_ADDED) {
                 /* A pad plugged in after start takes the first free player slot. */
-                SDL_JoystickID id = SDL_JoystickGetDeviceInstanceID(ev.cdevice.which);
-                bool already_open = false;
-                for (int i = 0; i < 2; ++i) {
-                    if (controllers[i] &&
-                        SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(controllers[i])) == id) {
-                        already_open = true;
+                if (SDL_GetGamepadFromID(ev.gdevice.which) == NULL) {
+                    for (int i = 0; i < 2; ++i) {
+                        if (!controllers[i]) {
+                            controllers[i] = SDL_OpenGamepad(ev.gdevice.which);
+                            break;
+                        }
                     }
                 }
-                for (int i = 0; i < 2 && !already_open; ++i) {
-                    if (!controllers[i]) {
-                        controllers[i] = SDL_GameControllerOpen(ev.cdevice.which);
-                        break;
-                    }
-                }
-            } else if (ev.type == SDL_CONTROLLERDEVICEREMOVED) {
+            } else if (ev.type == SDL_EVENT_GAMEPAD_REMOVED) {
                 for (int i = 0; i < 2; ++i) {
-                    if (controllers[i] &&
-                        SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(controllers[i])) == ev.cdevice.which) {
-                        SDL_GameControllerClose(controllers[i]);
+                    if (controllers[i] && SDL_GetGamepadID(controllers[i]) == ev.gdevice.which) {
+                        SDL_CloseGamepad(controllers[i]);
                         controllers[i] = NULL;
                     }
                 }
@@ -150,28 +142,29 @@ int as_platform_run_sdl(md_system_t *sys, const as_config_t *cfg,
             running = false;
         }
 
-        const uint8_t *keys = SDL_GetKeyboardState(NULL);
+        const bool *keys = SDL_GetKeyboardState(NULL);
         sys->io.pad[0] = poll_keyboard_p1(keys) | poll_gamepad(controllers[0]);
         sys->io.pad[1] = poll_gamepad(controllers[1]);
 
         md_system_run_frame(sys);
 
         SDL_UpdateTexture(texture, NULL, sys->vdp.framebuffer, MD_VDP_WIDTH * (int)sizeof(uint32_t));
+        SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
         SDL_RenderClear(renderer);
-        SDL_RenderCopy(renderer, texture, NULL, NULL);
+        SDL_RenderTexture(renderer, texture, NULL, NULL);
         SDL_RenderPresent(renderer);
 
-        if (audio_dev != 0) {
+        if (audio) {
             /* Keep ~25-45 ms queued; adapt sample count smoothly instead of dropping frames */
-            uint32_t queued = SDL_GetQueuedAudioSize(audio_dev);
+            int queued = SDL_GetAudioStreamQueued(audio);
             size_t samples = 735u;
-            if (queued > 44100u * 4u / 16u) {
+            if (queued > (int)(44100u * 4u / 16u)) {
                 samples = 720u;
-            } else if (queued < 44100u * 4u / 45u) {
+            } else if (queued >= 0 && queued < (int)(44100u * 4u / 45u)) {
                 samples = 750u;
             }
             md_audio_generate_samples(&sys->audio, audio_buf, samples, 44100);
-            SDL_QueueAudio(audio_dev, audio_buf, (Uint32)(samples * 2u * sizeof(int16_t)));
+            SDL_PutAudioStreamData(audio, audio_buf, (int)(samples * 2u * sizeof(int16_t)));
         }
 
         if (max_frames > 0 && (int)sys->frame_count >= max_frames) {
@@ -198,9 +191,9 @@ int as_platform_run_sdl(md_system_t *sys, const as_config_t *cfg,
     }
 
     for (int i = 0; i < 2; ++i) {
-        if (controllers[i]) SDL_GameControllerClose(controllers[i]);
+        if (controllers[i]) SDL_CloseGamepad(controllers[i]);
     }
-    if (audio_dev != 0) SDL_CloseAudioDevice(audio_dev);
+    if (audio) SDL_DestroyAudioStream(audio);
     SDL_DestroyTexture(texture);
     SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);

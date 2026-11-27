@@ -5,7 +5,7 @@ set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS OFF)
 
-find_package(SDL2 REQUIRED)
+find_package(SDL3 REQUIRED CONFIG)
 
 # Vendored miniz (MIT) for reading zipped ROMs
 add_library(miniz STATIC third_party/miniz/miniz.c)
@@ -56,7 +56,7 @@ add_executable(alien_storm
 
 target_link_libraries(alien_storm PRIVATE
     alien_storm_core
-    SDL2::SDL2
+    SDL3::SDL3
 )
 
 target_compile_options(alien_storm PRIVATE

@@ -21,7 +21,7 @@ void as_config_get_path(char *out_path, size_t out_size);
 bool as_config_load(as_config_t *cfg, const char *path);
 bool as_config_save(const as_config_t *cfg, const char *path);
 
-/* Opens the interactive SDL2 launcher window. Returns true if user clicked Play. */
+/* Opens the interactive SDL3 launcher window. Returns true if user clicked Play. */
 bool as_launcher_run(as_config_t *cfg);
 
 #endif /* AS_CONFIG_H */

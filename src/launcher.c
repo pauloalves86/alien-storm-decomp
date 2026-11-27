@@ -4,13 +4,13 @@
 #include "alien_storm.h"
 #include "as_log.h"
 
-#include <SDL.h>
+#include <SDL3/SDL.h>
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-/* Compact 5x7 uppercase/ASCII bitmap font for self-contained SDL2 launcher UI */
+/* Compact 5x7 uppercase/ASCII bitmap font for self-contained SDL launcher UI */
 static void get_glyph_5x7(char ch, uint8_t rows[7]) {
     memset(rows, 0, 7);
     if (ch >= 'a' && ch <= 'z') ch = (char)(ch - 'a' + 'A');
@@ -70,6 +70,21 @@ static void get_glyph_5x7(char ch, uint8_t rows[7]) {
     }
 }
 
+static SDL_FRect frect(SDL_Rect r) {
+    SDL_FRect f = { (float)r.x, (float)r.y, (float)r.w, (float)r.h };
+    return f;
+}
+
+static void fill_rect(SDL_Renderer *ren, SDL_Rect r) {
+    SDL_FRect f = frect(r);
+    SDL_RenderFillRect(ren, &f);
+}
+
+static void outline_rect(SDL_Renderer *ren, SDL_Rect r) {
+    SDL_FRect f = frect(r);
+    SDL_RenderRect(ren, &f);
+}
+
 static void draw_text(SDL_Renderer *ren, int x, int y, int scale, const char *text,
                       uint8_t r, uint8_t g, uint8_t b) {
     SDL_SetRenderDrawColor(ren, r, g, b, 255);
@@ -82,7 +97,7 @@ static void draw_text(SDL_Renderer *ren, int x, int y, int scale, const char *te
             for (int col = 0; col < 5; ++col) {
                 if (bits & (1u << (4 - col))) {
                     SDL_Rect px = { cx + col * scale, y + row * scale, scale, scale };
-                    SDL_RenderFillRect(ren, &px);
+                    fill_rect(ren, px);
                 }
             }
         }
@@ -103,7 +118,7 @@ static void draw_button(SDL_Renderer *ren, SDL_Rect r, const char *label,
     } else {
         SDL_SetRenderDrawColor(ren, hovered ? 68 : 48, hovered ? 76 : 54, hovered ? 92 : 68, 255);
     }
-    SDL_RenderFillRect(ren, &r);
+    fill_rect(ren, r);
 
     if (disabled) {
         SDL_SetRenderDrawColor(ren, 75, 80, 90, 255);
@@ -112,7 +127,7 @@ static void draw_button(SDL_Renderer *ren, SDL_Rect r, const char *label,
     } else {
         SDL_SetRenderDrawColor(ren, 120, 135, 160, 255);
     }
-    SDL_RenderDrawRect(ren, &r);
+    outline_rect(ren, r);
 
     int text_w = (int)strlen(label) * 12;
     int tx = r.x + (r.w - text_w) / 2;
@@ -198,29 +213,31 @@ static void check_rom_path(const char *path, rom_check_t *out) {
 }
 
 bool as_launcher_run(as_config_t *cfg) {
-    if (SDL_Init(SDL_INIT_VIDEO) != 0) {
+    if (!SDL_Init(SDL_INIT_VIDEO)) {
         as_log_error("Launcher SDL_Init failed: %s\n", SDL_GetError());
         return false;
     }
 
     const int W = 740;
     const int H = 440;
-    SDL_Window *win = SDL_CreateWindow(
-        "Alien Storm — Launcher",
-        SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-        W, H, SDL_WINDOW_SHOWN
-    );
+    SDL_Window *win = SDL_CreateWindow("Alien Storm — Launcher", W, H, 0);
     if (!win) {
         SDL_Quit();
         return false;
     }
-    SDL_Renderer *ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
+    SDL_Renderer *ren = SDL_CreateRenderer(win, NULL);
     if (!ren) {
-        ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
+        ren = SDL_CreateRenderer(win, SDL_SOFTWARE_RENDERER);
     }
+    if (!ren) {
+        as_log_error("Launcher SDL_CreateRenderer failed: %s\n", SDL_GetError());
+        SDL_DestroyWindow(win);
+        SDL_Quit();
+        return false;
+    }
+    SDL_SetRenderVSync(ren, 1);
 
-    SDL_EventState(SDL_DROPFILE, SDL_ENABLE);
-    SDL_StartTextInput();
+    SDL_StartTextInput(win);
 
     rom_check_t rom_status;
     check_rom_path(cfg->rom_path, &rom_status);
@@ -241,20 +258,19 @@ bool as_launcher_run(as_config_t *cfg) {
     while (running) {
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
-            if (ev.type == SDL_QUIT) {
+            if (ev.type == SDL_EVENT_QUIT) {
                 running = false;
-            } else if (ev.type == SDL_MOUSEMOTION) {
-                mx = ev.motion.x;
-                my = ev.motion.y;
-            } else if (ev.type == SDL_DROPFILE) {
-                if (ev.drop.file) {
-                    snprintf(cfg->rom_path, sizeof(cfg->rom_path), "%s", ev.drop.file);
-                    SDL_free(ev.drop.file);
+            } else if (ev.type == SDL_EVENT_MOUSE_MOTION) {
+                mx = (int)ev.motion.x;
+                my = (int)ev.motion.y;
+            } else if (ev.type == SDL_EVENT_DROP_FILE) {
+                if (ev.drop.data) {
+                    snprintf(cfg->rom_path, sizeof(cfg->rom_path), "%s", ev.drop.data);
                     check_rom_path(cfg->rom_path, &rom_status);
                 }
-            } else if (ev.type == SDL_MOUSEBUTTONDOWN && ev.button.button == SDL_BUTTON_LEFT) {
-                mx = ev.button.x;
-                my = ev.button.y;
+            } else if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button == SDL_BUTTON_LEFT) {
+                mx = (int)ev.button.x;
+                my = (int)ev.button.y;
                 input_focused = pt_in_rect(mx, my, rom_box);
                 if (pt_in_rect(mx, my, browse_btn)) {
                     char picked[512];
@@ -274,8 +290,8 @@ bool as_launcher_run(as_config_t *cfg) {
                 } else if (pt_in_rect(mx, my, quit_btn)) {
                     running = false;
                 }
-            } else if (ev.type == SDL_KEYDOWN) {
-                SDL_Keycode sym = ev.key.keysym.sym;
+            } else if (ev.type == SDL_EVENT_KEY_DOWN) {
+                SDL_Keycode sym = ev.key.key;
                 SDL_Keymod mod = SDL_GetModState();
                 if (sym == SDLK_ESCAPE) {
                     running = false;
@@ -288,7 +304,7 @@ bool as_launcher_run(as_config_t *cfg) {
                         cfg->rom_path[len - 1] = '\0';
                         check_rom_path(cfg->rom_path, &rom_status);
                     }
-                } else if (input_focused && (mod & KMOD_CTRL) && sym == SDLK_v) {
+                } else if (input_focused && (mod & SDL_KMOD_CTRL) && sym == SDLK_V) {
                     char *clip = SDL_GetClipboardText();
                     if (clip) {
                         size_t cur = strlen(cfg->rom_path);
@@ -296,11 +312,11 @@ bool as_launcher_run(as_config_t *cfg) {
                         SDL_free(clip);
                         check_rom_path(cfg->rom_path, &rom_status);
                     }
-                } else if (input_focused && (mod & KMOD_CTRL) && sym == SDLK_u) {
+                } else if (input_focused && (mod & SDL_KMOD_CTRL) && sym == SDLK_U) {
                     cfg->rom_path[0] = '\0';
                     check_rom_path(cfg->rom_path, &rom_status);
                 }
-            } else if (ev.type == SDL_TEXTINPUT && input_focused) {
+            } else if (ev.type == SDL_EVENT_TEXT_INPUT && input_focused) {
                 size_t cur = strlen(cfg->rom_path);
                 if (cur + strlen(ev.text.text) < sizeof(cfg->rom_path) - 1) {
                     strcat(cfg->rom_path, ev.text.text);
@@ -316,10 +332,10 @@ bool as_launcher_run(as_config_t *cfg) {
         /* Top Alien Storm accent bar */
         SDL_Rect banner = { 0, 0, W, 68 };
         SDL_SetRenderDrawColor(ren, 22, 30, 42, 255);
-        SDL_RenderFillRect(ren, &banner);
+        fill_rect(ren, banner);
         SDL_SetRenderDrawColor(ren, 55, 220, 80, 255);
         SDL_Rect accent = { 0, 66, W, 3 };
-        SDL_RenderFillRect(ren, &accent);
+        fill_rect(ren, accent);
 
         draw_text(ren, 32, 16, 3, "ALIEN STORM", 75, 245, 95);
         draw_text(ren, 260, 24, 2, "MEGA DRIVE C11 LAUNCHER", 180, 200, 220);
@@ -327,13 +343,13 @@ bool as_launcher_run(as_config_t *cfg) {
         /* ROM Selection Section */
         draw_text(ren, 32, 92, 2, "ROM FILE (TYPE, PASTE, DRAG-DROP, OR BROWSE):", 185, 195, 210);
         SDL_SetRenderDrawColor(ren, 28, 34, 46, 255);
-        SDL_RenderFillRect(ren, &rom_box);
+        fill_rect(ren, rom_box);
         if (input_focused) {
             SDL_SetRenderDrawColor(ren, 75, 245, 95, 255);
         } else {
             SDL_SetRenderDrawColor(ren, 90, 100, 120, 255);
         }
-        SDL_RenderDrawRect(ren, &rom_box);
+        outline_rect(ren, rom_box);
 
         /* Show tail of path if longer than box width */
         const char *disp_path = cfg->rom_path;
@@ -347,7 +363,7 @@ bool as_launcher_run(as_config_t *cfg) {
             int cx = rom_box.x + 10 + (int)strlen(disp_path) * 12;
             SDL_Rect caret = { cx + 1, rom_box.y + 9, 2, 20 };
             SDL_SetRenderDrawColor(ren, 75, 245, 95, 255);
-            SDL_RenderFillRect(ren, &caret);
+            fill_rect(ren, caret);
         }
 
         draw_button(ren, browse_btn, "BROWSE", pt_in_rect(mx, my, browse_btn), false, false);
@@ -381,7 +397,7 @@ bool as_launcher_run(as_config_t *cfg) {
         SDL_Delay(16);
     }
 
-    SDL_StopTextInput();
+    SDL_StopTextInput(win);
     SDL_DestroyRenderer(ren);
     SDL_DestroyWindow(win);
     SDL_Quit();
