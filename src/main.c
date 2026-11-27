@@ -8,6 +8,7 @@
 
 static void print_usage(const char *prog) {
     printf("Usage: %s [options]\n", prog);
+    printf("  --data <dir>          Keep config.ini in <dir> instead of ~/.config/alien-storm\n");
     printf("  --rom <path>          Path to Alien Storm (World).md (default: %s)\n", AS_DEFAULT_ROM_PATH);
     printf("  --launcher            Open the graphical launcher window (default when not headless)\n");
     printf("  --no-launcher         Skip the launcher and boot directly into the game\n");
@@ -24,6 +25,12 @@ int main(int argc, char **argv) {
     as_config_t cfg;
     as_config_defaults(&cfg);
 
+    for (int i = 1; i + 1 < argc; ++i) {
+        if (strcmp(argv[i], "--data") == 0) {
+            as_config_set_data_dir(argv[i + 1]);
+        }
+    }
+
     char cfg_path[512];
     as_config_get_path(cfg_path, sizeof(cfg_path));
     (void)as_config_load(&cfg, cfg_path);
@@ -36,7 +43,9 @@ int main(int argc, char **argv) {
     int max_frames = -1;
 
     for (int i = 1; i < argc; ++i) {
-        if (strcmp(argv[i], "--rom") == 0 && i + 1 < argc) {
+        if (strcmp(argv[i], "--data") == 0 && i + 1 < argc) {
+            ++i; /* handled before the config is loaded */
+        } else if (strcmp(argv[i], "--rom") == 0 && i + 1 < argc) {
             snprintf(cfg.rom_path, sizeof(cfg.rom_path), "%s", argv[++i]);
         } else if (strcmp(argv[i], "--launcher") == 0) {
             force_launcher = true;

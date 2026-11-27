@@ -15,7 +15,18 @@ void as_config_defaults(as_config_t *cfg) {
     cfg->enable_mods = false;
 }
 
+static char s_data_dir[512];
+
+void as_config_set_data_dir(const char *dir) {
+    snprintf(s_data_dir, sizeof(s_data_dir), "%s", dir ? dir : "");
+}
+
 void as_config_get_path(char *out_path, size_t out_size) {
+    if (s_data_dir[0] != '\0') {
+        mkdir(s_data_dir, 0755);
+        snprintf(out_path, out_size, "%s/config.ini", s_data_dir);
+        return;
+    }
     const char *xdg = getenv("XDG_CONFIG_HOME");
     const char *home = getenv("HOME");
     if (xdg && xdg[0] != '\0') {
@@ -42,6 +53,15 @@ static void trim_newline(char *s) {
     }
 }
 
+static char *trim_spaces(char *s) {
+    while (*s == ' ' || *s == '\t') ++s;
+    size_t n = strlen(s);
+    while (n > 0 && (s[n - 1] == ' ' || s[n - 1] == '\t')) {
+        s[--n] = '\0';
+    }
+    return s;
+}
+
 bool as_config_load(as_config_t *cfg, const char *path) {
     if (!cfg || !path) return false;
     FILE *fp = fopen(path, "r");
@@ -54,8 +74,8 @@ bool as_config_load(as_config_t *cfg, const char *path) {
         char *eq = strchr(line, '=');
         if (!eq) continue;
         *eq = '\0';
-        const char *k = line;
-        const char *v = eq + 1;
+        const char *k = trim_spaces(line);
+        const char *v = trim_spaces(eq + 1);
 
         if (strcmp(k, "rom_path") == 0) {
             snprintf(cfg->rom_path, sizeof(cfg->rom_path), "%s", v);

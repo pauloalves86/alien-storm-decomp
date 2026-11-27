@@ -13,6 +13,8 @@ typedef struct as_config {
 } as_config_t;
 
 void as_config_defaults(as_config_t *cfg);
+/* Keep config.ini in <dir> instead of ~/.config/alien-storm (from --data). */
+void as_config_set_data_dir(const char *dir);
 void as_config_get_path(char *out_path, size_t out_size);
 bool as_config_load(as_config_t *cfg, const char *path);
 bool as_config_save(const as_config_t *cfg, const char *path);
