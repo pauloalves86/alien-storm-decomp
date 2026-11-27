@@ -14,8 +14,11 @@
     }
   ],
   "start": {
-    "program": ["alien_storm"],
+    "program": ["alien-storm-Linux-x86_64.AppImage", "alien_storm.exe", "alien_storm"],
     "args": ["--no-launcher", "--data", "{data}", "--rom", "{input:game}"]
+  },
+  "system": {
+    "linux": { "glibc": "2.35" }
   },
   "config": [
     {
