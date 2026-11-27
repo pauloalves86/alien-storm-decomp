@@ -12,7 +12,13 @@ add_library(miniz STATIC third_party/miniz/miniz.c)
 target_include_directories(miniz PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/third_party/miniz)
 set_target_properties(miniz PROPERTIES C_EXTENSIONS ON)
 target_compile_definitions(miniz PRIVATE _LARGEFILE64_SOURCE PUBLIC MINIZ_NO_ZLIB_COMPATIBLE_NAMES)
-target_compile_options(miniz PRIVATE -w)
+if(MSVC)
+    set(AS_WARNINGS /W3 /utf-8)
+    target_compile_options(miniz PRIVATE /w)
+else()
+    set(AS_WARNINGS -Wall -Wextra -Wno-unused-parameter)
+    target_compile_options(miniz PRIVATE -w)
+endif()
 
 add_library(alien_storm_core STATIC
     src/rom.c
@@ -43,10 +49,13 @@ target_include_directories(alien_storm_core PUBLIC
 )
 
 target_compile_options(alien_storm_core PRIVATE
-    -Wall -Wextra -Wno-unused-parameter
+    ${AS_WARNINGS}
 )
 
-target_link_libraries(alien_storm_core PUBLIC m PRIVATE miniz)
+target_link_libraries(alien_storm_core PRIVATE miniz)
+if(NOT WIN32)
+    target_link_libraries(alien_storm_core PUBLIC m)
+endif()
 
 add_executable(alien_storm
     src/main.c
@@ -60,7 +69,7 @@ target_link_libraries(alien_storm PRIVATE
 )
 
 target_compile_options(alien_storm PRIVATE
-    -Wall -Wextra -Wno-unused-parameter
+    ${AS_WARNINGS}
 )
 
 enable_testing()
@@ -75,7 +84,7 @@ target_link_libraries(test_alien_storm PRIVATE
 )
 
 target_compile_options(test_alien_storm PRIVATE
-    -Wall -Wextra -Wno-unused-parameter
+    ${AS_WARNINGS}
 )
 
 add_test(

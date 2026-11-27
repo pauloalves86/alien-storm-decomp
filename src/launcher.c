@@ -1,5 +1,3 @@
-#define _POSIX_C_SOURCE 200809L
-
 #include "as_config.h"
 #include "alien_storm.h"
 #include "as_log.h"
@@ -138,43 +136,34 @@ static void draw_button(SDL_Renderer *ren, SDL_Rect r, const char *label,
     draw_text(ren, tx, ty, 2, label, tr, tg, tb);
 }
 
-/* Invokes native Linux file selector (kdialog on KDE, zenity otherwise) */
-static bool open_system_file_dialog(char *out_path, size_t out_size) {
-    const char *desktop = getenv("XDG_CURRENT_DESKTOP");
-    bool prefer_kde = (desktop && strstr(desktop, "KDE") != NULL);
+/* System file picker (SDL3: Windows/macOS native, xdg portal or zenity on Linux).
+ * The answer arrives in a callback, possibly on another thread; the launcher
+ * loop picks it up from here once `state` says it is ready. */
+typedef struct {
+    SDL_AtomicInt state;  /* 0 idle, 1 open, 2 picked, 3 cancelled */
+    char path[512];
+} file_pick_t;
 
-    const char *cmds[2];
-    if (prefer_kde) {
-        cmds[0] = "kdialog --title 'Select Alien Storm Mega Drive ROM' --getopenfilename . '*.md *.bin *.gen *.zip|Mega Drive ROMs' 2>/dev/null";
-        cmds[1] = "zenity --file-selection --title='Select Alien Storm Mega Drive ROM' --file-filter='Mega Drive ROMs | *.md *.bin *.gen *.zip' --file-filter='All files | *' 2>/dev/null";
+static void SDLCALL on_file_picked(void *userdata, const char * const *filelist, int filter) {
+    (void)filter;
+    file_pick_t *pick = (file_pick_t *)userdata;
+    if (filelist && filelist[0]) {
+        snprintf(pick->path, sizeof(pick->path), "%s", filelist[0]);
+        SDL_SetAtomicInt(&pick->state, 2);
     } else {
-        cmds[0] = "zenity --file-selection --title='Select Alien Storm Mega Drive ROM' --file-filter='Mega Drive ROMs | *.md *.bin *.gen *.zip' --file-filter='All files | *' 2>/dev/null";
-        cmds[1] = "kdialog --title 'Select Alien Storm Mega Drive ROM' --getopenfilename . '*.md *.bin *.gen *.zip|Mega Drive ROMs' 2>/dev/null";
+        if (!filelist) as_log_error("File dialog failed: %s\n", SDL_GetError());
+        SDL_SetAtomicInt(&pick->state, 3);
     }
+}
 
-    for (int i = 0; i < 2; ++i) {
-        FILE *fp = popen(cmds[i], "r");
-        if (!fp) continue;
-        char buf[512];
-        buf[0] = '\0';
-        bool got = (fgets(buf, sizeof(buf), fp) != NULL);
-        int rc = pclose(fp);
-        if (rc == 0 && got && buf[0] != '\0') {
-            size_t len = strlen(buf);
-            while (len > 0 && (buf[len - 1] == '\n' || buf[len - 1] == '\r')) {
-                buf[--len] = '\0';
-            }
-            if (len > 0) {
-                snprintf(out_path, out_size, "%s", buf);
-                return true;
-            }
-        }
-        /* Exit code 1 means user cancelled the dialog; do not open the second dialog */
-        if (rc == 256 || rc == 1) {
-            return false;
-        }
-    }
-    return false;
+static void open_system_file_dialog(SDL_Window *win, file_pick_t *pick) {
+    static const SDL_DialogFileFilter filters[] = {
+        { "Mega Drive ROMs", "md;bin;gen;zip" },
+        { "All files", "*" },
+    };
+    if (SDL_GetAtomicInt(&pick->state) == 1) return; /* already open */
+    SDL_SetAtomicInt(&pick->state, 1);
+    SDL_ShowOpenFileDialog(on_file_picked, pick, win, filters, 2, NULL, false);
 }
 
 typedef struct {
@@ -250,6 +239,10 @@ bool as_launcher_run(as_config_t *cfg) {
     SDL_Rect play_btn     = { 32, 368, 480, 48 };
     SDL_Rect quit_btn     = { 528, 368, 180, 48 };
 
+    /* static: a dialog still open when the launcher closes may answer later */
+    static file_pick_t file_pick;
+    SDL_SetAtomicInt(&file_pick.state, 0);
+
     bool input_focused = true;
     bool running = true;
     bool launch_game = false;
@@ -273,11 +266,7 @@ bool as_launcher_run(as_config_t *cfg) {
                 my = (int)ev.button.y;
                 input_focused = pt_in_rect(mx, my, rom_box);
                 if (pt_in_rect(mx, my, browse_btn)) {
-                    char picked[512];
-                    if (open_system_file_dialog(picked, sizeof(picked))) {
-                        snprintf(cfg->rom_path, sizeof(cfg->rom_path), "%s", picked);
-                        check_rom_path(cfg->rom_path, &rom_status);
-                    }
+                    open_system_file_dialog(win, &file_pick);
                 } else if (pt_in_rect(mx, my, res_btn)) {
                     cfg->scale = (cfg->scale >= 5) ? 2 : (cfg->scale + 1);
                 } else if (pt_in_rect(mx, my, full_btn)) {
@@ -323,6 +312,14 @@ bool as_launcher_run(as_config_t *cfg) {
                     check_rom_path(cfg->rom_path, &rom_status);
                 }
             }
+        }
+
+        if (SDL_GetAtomicInt(&file_pick.state) == 2) {
+            snprintf(cfg->rom_path, sizeof(cfg->rom_path), "%s", file_pick.path);
+            check_rom_path(cfg->rom_path, &rom_status);
+            SDL_SetAtomicInt(&file_pick.state, 0);
+        } else if (SDL_GetAtomicInt(&file_pick.state) == 3) {
+            SDL_SetAtomicInt(&file_pick.state, 0);
         }
 
         /* Background */

@@ -4,7 +4,19 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+#include <direct.h>
+#else
 #include <sys/stat.h>
+#endif
+
+void as_make_dir(const char *path) {
+#ifdef _WIN32
+    _mkdir(path);
+#else
+    mkdir(path, 0755);
+#endif
+}
 
 void as_config_defaults(as_config_t *cfg) {
     memset(cfg, 0, sizeof(*cfg));
@@ -23,21 +35,36 @@ void as_config_set_data_dir(const char *dir) {
 
 void as_config_get_dir(char *out_dir, size_t out_size) {
     if (s_data_dir[0] != '\0') {
-        mkdir(s_data_dir, 0755);
+        as_make_dir(s_data_dir);
         snprintf(out_dir, out_size, "%s", s_data_dir);
         return;
     }
+#if defined(_WIN32)
+    const char *appdata = getenv("APPDATA");
+    if (appdata && appdata[0] != '\0') {
+        snprintf(out_dir, out_size, "%s/alien-storm", appdata);
+        as_make_dir(out_dir);
+        return;
+    }
+#elif defined(__APPLE__)
+    const char *mac_home = getenv("HOME");
+    if (mac_home && mac_home[0] != '\0') {
+        snprintf(out_dir, out_size, "%s/Library/Application Support/alien-storm", mac_home);
+        as_make_dir(out_dir);
+        return;
+    }
+#endif
     const char *xdg = getenv("XDG_CONFIG_HOME");
     const char *home = getenv("HOME");
     if (xdg && xdg[0] != '\0') {
         snprintf(out_dir, out_size, "%s/alien-storm", xdg);
-        mkdir(out_dir, 0755);
+        as_make_dir(out_dir);
     } else if (home && home[0] != '\0') {
         char base[512];
         snprintf(base, sizeof(base), "%s/.config", home);
-        mkdir(base, 0755);
+        as_make_dir(base);
         snprintf(out_dir, out_size, "%s/alien-storm", base);
-        mkdir(out_dir, 0755);
+        as_make_dir(out_dir);
     } else {
         out_dir[0] = '\0';
     }

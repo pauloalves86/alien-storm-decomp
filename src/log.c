@@ -1,9 +1,9 @@
 #include "as_log.h"
+#include "as_config.h"
 
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
-#include <sys/stat.h>
 #include <time.h>
 
 static FILE *s_log;
@@ -13,7 +13,7 @@ void as_log_open(const char *dir) {
 
     char logs[512];
     snprintf(logs, sizeof(logs), "%s/logs", dir);
-    mkdir(logs, 0755);
+    as_make_dir(logs);
 
     /* Rotate: .3 -> .4, .2 -> .3, .1 -> .2, current -> .1 */
     char from[600], to[600];
