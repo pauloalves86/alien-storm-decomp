@@ -1,0 +1,62 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Alien Storm",
+  "repo": "pauloalves86/alien-storm-decomp",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your Mega Drive / Genesis ROM of Alien Storm (World), 512 KB (.md, .bin or .gen).",
+      "formats": [{ "type": "file", "extensions": ["md", "bin", "gen"] }],
+      "dumps": [
+        { "name": "World", "size": 524288, "crc32": "f5ac8de5" }
+      ]
+    }
+  ],
+  "start": {
+    "program": ["alien_storm"],
+    "args": ["--no-launcher", "--data", "{data}", "--rom", "{input:game}"]
+  },
+  "config": [
+    {
+      "id": "main",
+      "format": "ini",
+      "file": [{ "path": "{data}/config.ini" }],
+      "new": { "scale": "3", "fullscreen": "0" }
+    }
+  ],
+  "settings": [
+    {
+      "id": "fullscreen",
+      "label": "Window Mode",
+      "group": "Display",
+      "help": "Fullscreen fills your screen; Windowed opens a window of the size below.",
+      "choices": [
+        { "label": "Windowed", "set": { "fullscreen": "0" } },
+        { "label": "Fullscreen", "set": { "fullscreen": "1" } }
+      ],
+      "defaults": { "fullscreen": "0" }
+    },
+    {
+      "id": "scale",
+      "label": "Window Size",
+      "group": "Display",
+      "help": "How many times the console's 320x224 picture is scaled up.",
+      "when": { "fullscreen": "0" },
+      "choices": [
+        { "label": "2x (640x448)", "set": { "scale": "2" } },
+        { "label": "3x (960x672)", "set": { "scale": "3" } },
+        { "label": "4x (1280x896)", "set": { "scale": "4" } },
+        { "label": "5x (1600x1120)", "set": { "scale": "5" } }
+      ],
+      "defaults": { "scale": "3" }
+    }
+  ],
+  "saves": ["{data}/config.ini"],
+  "folders": {
+    "data": [{ "path": "{data}" }]
+  },
+  "actions": [
+    { "id": "data", "label": "Settings Folder", "help": "Where the game keeps its settings.", "open": "data" }
+  ]
+}

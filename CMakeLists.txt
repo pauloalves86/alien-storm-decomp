@@ -73,3 +73,25 @@ add_test(
     NAME alien_storm_verification
     COMMAND test_alien_storm "${CMAKE_CURRENT_SOURCE_DIR}/game/Alien Storm (World).md"
 )
+
+# Release packaging: `cmake --build build --target package` writes
+# alien-storm-<version>-<System>-<arch>.tar.gz with the executable and
+# recomplauncher.json side by side at the top. No game files are packaged.
+set(AS_RELEASE_VERSION "dev" CACHE STRING "Version used in release package names")
+
+install(TARGETS alien_storm RUNTIME DESTINATION .)
+install(FILES
+    ${CMAKE_CURRENT_SOURCE_DIR}/recomplauncher.json
+    ${CMAKE_CURRENT_SOURCE_DIR}/README.md
+    DESTINATION .
+)
+
+set(CPACK_PACKAGE_NAME "alien-storm")
+set(CPACK_PACKAGE_VERSION "${AS_RELEASE_VERSION}")
+set(CPACK_PACKAGE_FILE_NAME "alien-storm-${AS_RELEASE_VERSION}-${CMAKE_SYSTEM_NAME}-${CMAKE_SYSTEM_PROCESSOR}")
+if(WIN32)
+    set(CPACK_GENERATOR "ZIP")
+else()
+    set(CPACK_GENERATOR "TGZ")
+endif()
+include(CPack)

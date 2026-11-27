@@ -1,5 +1,7 @@
 # Alien Storm (Sega Mega Drive) — C11 Decompilation & Native Port
 
+<a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+
 Decompilation and native C11 port of **Alien Storm (World)** for the Sega Mega Drive / Genesis, built with **CMake**, **Ninja**, and **SDL2**.
 
 ## Supported ROM Dump
@@ -78,12 +80,26 @@ Place your legal dump of the game inside the `game/` directory. The project veri
 # Skip the launcher and boot directly into the game at 4x scale
 ./build/alien_storm --no-launcher --scale 4
 
+# Keep config.ini in a folder of your choice instead of ~/.config/alien-storm
+./build/alien_storm --data ./recompdata
+
 # List all 405 mapped functions
 ./build/alien_storm --dump-funcs
 
 # Run headless for 600 frames and capture a 320x224 BMP screenshot
 ./build/alien_storm --headless --frames 600 --screenshot build/title.bmp
 ```
+
+### Release packages
+
+```bash
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DAS_RELEASE_VERSION=v1.0.0
+cmake --build build --target package
+```
+
+This writes `build/alien-storm-v1.0.0-Linux-x86_64.tar.gz` with `alien_storm` and
+`recomplauncher.json` side by side at the top, as [RecompLauncher](https://recomplauncher.com)
+expects. No game files are packaged.
 
 ## Controls (Player 1)
 
