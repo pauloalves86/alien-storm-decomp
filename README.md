@@ -90,6 +90,9 @@ Place your legal dump of the game inside the `game/` directory. The project veri
 ./build/alien_storm --headless --frames 600 --screenshot build/title.bmp
 ```
 
+When started from RecompLauncher's Big Picture mode (`RECOMPLAUNCHER_MODE=bigpicture`), the
+game opens full screen; your saved window setting is left as it is.
+
 ### Release packages
 
 ```bash

@@ -93,6 +93,12 @@ int main(int argc, char **argv) {
         }
     }
 
+    /* Big Picture mode in RecompLauncher: play full screen (not saved to config). */
+    const char *rl_mode = getenv("RECOMPLAUNCHER_MODE");
+    if (rl_mode && strcmp(rl_mode, "bigpicture") == 0) {
+        cfg.fullscreen = true;
+    }
+
     md_system_t *sys = calloc(1, sizeof(md_system_t));
     if (!sys) {
         fprintf(stderr, "Out of memory\n");
