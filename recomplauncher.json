@@ -52,6 +52,13 @@
       "defaults": { "scale": "3" }
     }
   ],
+  "exit_codes": {
+    "0": "ok",
+    "2": "It couldn't open your ROM. Pick it again on the game's page.",
+    "3": "That file isn't the Alien Storm ROM. It needs the 512 KB Mega Drive dump (.md or .bin) of the World release.",
+    "4": "It couldn't open its window. Check that your graphics drivers are installed.",
+    "5": "It ran out of memory while starting."
+  },
   "saves": ["{data}/config.ini"],
   "folders": {
     "data": [{ "path": "{data}" }]
