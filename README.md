@@ -110,4 +110,4 @@ expects. No game files are packaged.
 | **B** | `X` or `K` | `A` |
 | **C** | `C` or `L` | `B` |
 | **Start** | `Enter` or `Space` | `Start` |
-| **Quit** | `Esc` | — |
+| **Quit** | `Esc` | `Back` + `Start` together |

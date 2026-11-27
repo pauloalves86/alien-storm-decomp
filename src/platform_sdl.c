@@ -38,6 +38,13 @@ static uint8_t poll_gamepad(SDL_GameController *ctrl) {
     return pad;
 }
 
+/* Back + Start together quits, so a controller player never needs a keyboard. */
+static bool quit_combo_held(SDL_GameController *ctrl) {
+    return ctrl &&
+           SDL_GameControllerGetButton(ctrl, SDL_CONTROLLER_BUTTON_BACK) &&
+           SDL_GameControllerGetButton(ctrl, SDL_CONTROLLER_BUTTON_START);
+}
+
 int as_platform_run_sdl(md_system_t *sys, const as_config_t *cfg,
                         int max_frames, const char *screenshot_path) {
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER) != 0) {
@@ -117,6 +124,10 @@ int as_platform_run_sdl(md_system_t *sys, const as_config_t *cfg,
             } else if (ev.type == SDL_KEYDOWN && ev.key.keysym.sym == SDLK_ESCAPE) {
                 running = false;
             }
+        }
+
+        if (quit_combo_held(controllers[0]) || quit_combo_held(controllers[1])) {
+            running = false;
         }
 
         const uint8_t *keys = SDL_GetKeyboardState(NULL);
