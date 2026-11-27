@@ -1,4 +1,5 @@
 #include "alien_storm.h"
+#include "as_log.h"
 
 #include <SDL.h>
 #include <stdio.h>
@@ -48,7 +49,7 @@ static bool quit_combo_held(SDL_GameController *ctrl) {
 int as_platform_run_sdl(md_system_t *sys, const as_config_t *cfg,
                         int max_frames, const char *screenshot_path) {
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER) != 0) {
-        fprintf(stderr, "SDL_Init failed: %s\n", SDL_GetError());
+        as_log_error("SDL_Init failed: %s\n", SDL_GetError());
         return AS_EXIT_VIDEO;
     }
 
@@ -65,7 +66,7 @@ int as_platform_run_sdl(md_system_t *sys, const as_config_t *cfg,
         win_flags
     );
     if (!window) {
-        fprintf(stderr, "SDL_CreateWindow failed: %s\n", SDL_GetError());
+        as_log_error("SDL_CreateWindow failed: %s\n", SDL_GetError());
         SDL_Quit();
         return AS_EXIT_VIDEO;
     }
@@ -77,7 +78,7 @@ int as_platform_run_sdl(md_system_t *sys, const as_config_t *cfg,
         renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE);
     }
     if (!renderer) {
-        fprintf(stderr, "SDL_CreateRenderer failed: %s\n", SDL_GetError());
+        as_log_error("SDL_CreateRenderer failed: %s\n", SDL_GetError());
         SDL_DestroyWindow(window);
         SDL_Quit();
         return AS_EXIT_VIDEO;
@@ -192,7 +193,7 @@ int as_platform_run_sdl(md_system_t *sys, const as_config_t *cfg,
     int rc = AS_EXIT_OK;
     if (screenshot_path && screenshot_path[0] != '\0' &&
         !md_vdp_save_bmp(&sys->vdp, screenshot_path)) {
-        fprintf(stderr, "Failed to save screenshot to %s\n", screenshot_path);
+        as_log_error("Failed to save screenshot to %s\n", screenshot_path);
         rc = AS_EXIT_SCREENSHOT;
     }
 

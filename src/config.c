@@ -21,25 +21,32 @@ void as_config_set_data_dir(const char *dir) {
     snprintf(s_data_dir, sizeof(s_data_dir), "%s", dir ? dir : "");
 }
 
-void as_config_get_path(char *out_path, size_t out_size) {
+void as_config_get_dir(char *out_dir, size_t out_size) {
     if (s_data_dir[0] != '\0') {
         mkdir(s_data_dir, 0755);
-        snprintf(out_path, out_size, "%s/config.ini", s_data_dir);
+        snprintf(out_dir, out_size, "%s", s_data_dir);
         return;
     }
     const char *xdg = getenv("XDG_CONFIG_HOME");
     const char *home = getenv("HOME");
     if (xdg && xdg[0] != '\0') {
-        char dir[512];
-        snprintf(dir, sizeof(dir), "%s/alien-storm", xdg);
-        mkdir(dir, 0755);
-        snprintf(out_path, out_size, "%s/config.ini", dir);
+        snprintf(out_dir, out_size, "%s/alien-storm", xdg);
+        mkdir(out_dir, 0755);
     } else if (home && home[0] != '\0') {
-        char base[512], dir[544];
+        char base[512];
         snprintf(base, sizeof(base), "%s/.config", home);
         mkdir(base, 0755);
-        snprintf(dir, sizeof(dir), "%s/alien-storm", base);
-        mkdir(dir, 0755);
+        snprintf(out_dir, out_size, "%s/alien-storm", base);
+        mkdir(out_dir, 0755);
+    } else {
+        out_dir[0] = '\0';
+    }
+}
+
+void as_config_get_path(char *out_path, size_t out_size) {
+    char dir[512];
+    as_config_get_dir(dir, sizeof(dir));
+    if (dir[0] != '\0') {
         snprintf(out_path, out_size, "%s/config.ini", dir);
     } else {
         snprintf(out_path, out_size, "alien_storm.cfg");

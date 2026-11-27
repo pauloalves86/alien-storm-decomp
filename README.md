@@ -90,6 +90,9 @@ Place your legal dump of the game inside the `game/` directory. The project veri
 ./build/alien_storm --headless --frames 600 --screenshot build/title.bmp
 ```
 
+Each run writes a log to `~/.config/alien-storm/logs/alien_storm.log` (or `<dir>/logs/` with
+`--data <dir>`). The last 5 runs are kept as `alien_storm.1.log` … `alien_storm.4.log`.
+
 When started from RecompLauncher's Big Picture mode (`RECOMPLAUNCHER_MODE=bigpicture`), the
 game opens full screen; your saved window setting is left as it is.
 

@@ -2,6 +2,7 @@
 
 #include "as_config.h"
 #include "alien_storm.h"
+#include "as_log.h"
 
 #include <SDL.h>
 #include <ctype.h>
@@ -198,7 +199,7 @@ static void check_rom_path(const char *path, rom_check_t *out) {
 
 bool as_launcher_run(as_config_t *cfg) {
     if (SDL_Init(SDL_INIT_VIDEO) != 0) {
-        fprintf(stderr, "Launcher SDL_Init failed: %s\n", SDL_GetError());
+        as_log_error("Launcher SDL_Init failed: %s\n", SDL_GetError());
         return false;
     }
 

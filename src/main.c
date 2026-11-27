@@ -1,6 +1,7 @@
 #include "alien_storm.h"
 #include "alien_storm_funcs.h"
 #include "as_config.h"
+#include "as_log.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -68,7 +69,7 @@ int main(int argc, char **argv) {
             print_usage(argv[0]);
             return 0;
         } else {
-            fprintf(stderr, "Unknown option: %s\n", argv[i]);
+            as_log_error("Unknown option: %s\n", argv[i]);
             print_usage(argv[0]);
             return AS_EXIT_USAGE;
         }
@@ -86,6 +87,16 @@ int main(int argc, char **argv) {
         return 0;
     }
 
+    char log_dir[512];
+    as_config_get_dir(log_dir, sizeof(log_dir));
+    as_log_open(log_dir);
+    atexit(as_log_close);
+    const char *rl_version = getenv("RECOMPLAUNCHER_VERSION");
+    if (rl_version) {
+        as_log_info("Started by RecompLauncher %s (%s mode)\n", rl_version,
+                    getenv("RECOMPLAUNCHER_MODE") ? getenv("RECOMPLAUNCHER_MODE") : "desktop");
+    }
+
     bool use_launcher = !headless && (force_launcher || !skip_launcher);
     if (use_launcher) {
         if (!as_launcher_run(&cfg)) {
@@ -101,7 +112,7 @@ int main(int argc, char **argv) {
 
     md_system_t *sys = calloc(1, sizeof(md_system_t));
     if (!sys) {
-        fprintf(stderr, "Out of memory\n");
+        as_log_error("Out of memory\n");
         return AS_EXIT_NO_MEMORY;
     }
     md_system_init(sys);
@@ -111,9 +122,9 @@ int main(int argc, char **argv) {
         int code = probe ? AS_EXIT_ROM_INVALID : AS_EXIT_ROM_NOT_FOUND;
         if (probe) fclose(probe);
         if (code == AS_EXIT_ROM_NOT_FOUND) {
-            fprintf(stderr, "ERROR: Can't open the ROM '%s'.\n", cfg.rom_path);
+            as_log_error("ERROR: Can't open the ROM '%s'.\n", cfg.rom_path);
         } else {
-            fprintf(stderr, "ERROR: '%s' isn't the Alien Storm ROM: it must be the %u-byte "
+            as_log_error("ERROR: '%s' isn't the Alien Storm ROM: it must be the %u-byte "
                     "(512 KB) Mega Drive dump in .md/.bin format.\n",
                     cfg.rom_path, AS_EXPECTED_ROM_SIZE);
         }
@@ -121,19 +132,19 @@ int main(int argc, char **argv) {
         return code;
     }
 
-    printf("Alien Storm (Mega Drive) — C11 Decompilation\n");
-    printf("  ROM:      %s (%zu bytes)\n", sys->rom_info.path, sys->rom_info.size);
-    printf("  Console:  %s | %s | %s\n",
+    as_log_info("Alien Storm (Mega Drive) — C11 Decompilation\n");
+    as_log_info("  ROM:      %s (%zu bytes)\n", sys->rom_info.path, sys->rom_info.size);
+    as_log_info("  Console:  %s | %s | %s\n",
            sys->rom_info.console_name, sys->rom_info.copyright, sys->rom_info.serial);
-    printf("  SHA-256:  %s (%s)\n",
+    as_log_info("  SHA-256:  %s (%s)\n",
            sys->rom_info.sha256_hex, sys->rom_info.sha256_matches ? "MATCH" : "MISMATCH");
-    printf("  Checksum: 0x%04X (header 0x%04X: %s)\n",
+    as_log_info("  Checksum: 0x%04X (header 0x%04X: %s)\n",
            sys->rom_info.computed_checksum, sys->rom_info.header_checksum,
            sys->rom_info.checksum_matches ? "OK" : "FAIL");
-    printf("  Display:  %dx%d (%s)\n",
+    as_log_info("  Display:  %dx%d (%s)\n",
            MD_VDP_WIDTH * cfg.scale, MD_VDP_HEIGHT * cfg.scale,
            cfg.fullscreen ? "fullscreen" : "windowed");
-    printf("  Mapped:   %zu C11 functions\n", g_as_function_map_count);
+    as_log_info("  Mapped:   %zu C11 functions\n", g_as_function_map_count);
 
     md_system_reset(sys);
 
@@ -143,7 +154,7 @@ int main(int argc, char **argv) {
         for (int f = 0; f < frames; ++f) {
             md_system_run_frame(sys);
         }
-        printf("Headless run complete: %llu frames, %llu VBlanks, %u DMAs, %llu hand-C calls, state=%u\n",
+        as_log_info("Headless run complete: %llu frames, %llu VBlanks, %u DMAs, %llu hand-C calls, state=%u\n",
                (unsigned long long)sys->frame_count,
                (unsigned long long)sys->vblank_count,
                sys->vdp.dma_count,
@@ -151,9 +162,9 @@ int main(int argc, char **argv) {
                (unsigned)md_read8(sys, AS_RAM_MAIN_STATE));
         if (screenshot_path) {
             if (md_vdp_save_bmp(&sys->vdp, screenshot_path)) {
-                printf("Saved screenshot to %s\n", screenshot_path);
+                as_log_info("Saved screenshot to %s\n", screenshot_path);
             } else {
-                fprintf(stderr, "Failed to save screenshot to %s\n", screenshot_path);
+                as_log_error("Failed to save screenshot to %s\n", screenshot_path);
                 rc = AS_EXIT_SCREENSHOT;
             }
         }
@@ -162,5 +173,6 @@ int main(int argc, char **argv) {
     }
 
     free(sys);
+    as_log_info("Exited with code %d\n", rc);
     return rc;
 }
