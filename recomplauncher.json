@@ -61,9 +61,11 @@
   },
   "saves": ["{data}/config.ini"],
   "folders": {
-    "data": [{ "path": "{data}" }]
+    "data": [{ "path": "{data}" }],
+    "logs": [{ "path": "{data}/logs" }]
   },
   "actions": [
-    { "id": "data", "label": "Settings Folder", "help": "Where the game keeps its settings.", "open": "data" }
+    { "id": "data", "label": "Settings Folder", "help": "Where the game keeps its settings.", "open": "data" },
+    { "id": "logs", "label": "Logs", "help": "The game's logs from its last five runs.", "open": "logs" }
   ]
 }
