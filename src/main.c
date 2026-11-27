@@ -125,7 +125,7 @@ int main(int argc, char **argv) {
             as_log_error("ERROR: Can't open the ROM '%s'.\n", cfg.rom_path);
         } else {
             as_log_error("ERROR: '%s' isn't the Alien Storm ROM: it must be the %u-byte "
-                    "(512 KB) Mega Drive dump in .md/.bin format.\n",
+                    "(512 KB) Mega Drive dump (.md/.bin, or a .zip holding it).\n",
                     cfg.rom_path, AS_EXPECTED_ROM_SIZE);
         }
         free(sys);

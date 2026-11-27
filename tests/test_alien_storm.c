@@ -1,5 +1,6 @@
 #include "alien_storm.h"
 #include "alien_storm_funcs.h"
+#include "miniz.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -128,6 +129,27 @@ static int test_config_roundtrip(void) {
     return 0;
 }
 
+/* A zipped copy of the ROM (written here with miniz) loads to the same bytes. */
+static int test_zipped_rom(md_system_t *sys, const char *rom_path) {
+    CHECK(as_rom_load(sys, rom_path), "Raw ROM loads for the zip test");
+    char want[65];
+    snprintf(want, sizeof(want), "%s", sys->rom_info.sha256_hex);
+
+    const char *tmp_zip = "test_alien_storm_rom.zip";
+    remove(tmp_zip);
+    CHECK(mz_zip_add_mem_to_archive_file_in_place(tmp_zip, "readme.txt", "hi", 2, NULL, 0,
+                                                  MZ_DEFAULT_COMPRESSION), "Zip written");
+    CHECK(mz_zip_add_mem_to_archive_file_in_place(tmp_zip, "Alien Storm (World).md", sys->rom,
+                                                  AS_EXPECTED_ROM_SIZE, NULL, 0,
+                                                  MZ_DEFAULT_COMPRESSION), "ROM added to zip");
+    memset(sys->rom, 0, sizeof(sys->rom));
+    CHECK(as_rom_load(sys, tmp_zip), "Zipped ROM loads");
+    CHECK(strcmp(sys->rom_info.sha256_hex, want) == 0, "Zipped ROM has the same SHA-256");
+    remove(tmp_zip);
+    printf("[PASS] test_zipped_rom\n");
+    return 0;
+}
+
 int main(int argc, char **argv) {
     const char *rom_path = (argc > 1) ? argv[1] : AS_DEFAULT_ROM_PATH;
     md_system_t *sys = calloc(1, sizeof(md_system_t));
@@ -141,6 +163,8 @@ int main(int argc, char **argv) {
     rc |= test_config_roundtrip();
     rc |= test_rom_identity(sys, rom_path);
     rc |= test_function_map();
+    rc |= test_zipped_rom(sys, rom_path);
+    rc |= test_rom_identity(sys, rom_path); /* reload the raw ROM for the boot test */
     if (rc == 0) {
         rc |= test_boot_and_render(sys);
     }

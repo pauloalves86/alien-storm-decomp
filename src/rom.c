@@ -1,5 +1,8 @@
 #include "alien_storm.h"
 
+#include "miniz.h"
+
+#include <ctype.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -117,18 +120,68 @@ uint16_t as_rom_compute_checksum(const uint8_t *rom, size_t size) {
     return sum;
 }
 
-bool as_rom_load(md_system_t *sys, const char *path) {
-    if (!sys || !path) {
+static bool has_rom_extension(const char *name) {
+    const char *dot = strrchr(name, '.');
+    if (!dot) return false;
+    char ext[8] = {0};
+    for (size_t i = 0; i < sizeof(ext) - 1 && dot[1 + i]; ++i) {
+        ext[i] = (char)tolower((unsigned char)dot[1 + i]);
+    }
+    return strcmp(ext, "md") == 0 || strcmp(ext, "bin") == 0 || strcmp(ext, "gen") == 0;
+}
+
+/* Reads the ROM from a .zip: the ROM-named entry of the right size, or else
+ * the only entry of the right size. */
+static bool read_rom_from_zip(const char *path, uint8_t *out, size_t *out_len) {
+    mz_zip_archive zip;
+    memset(&zip, 0, sizeof(zip));
+    if (!mz_zip_reader_init_file(&zip, path, 0)) {
         return false;
     }
+    int pick = -1, sized = 0, sized_index = -1;
+    mz_uint count = mz_zip_reader_get_num_files(&zip);
+    for (mz_uint i = 0; i < count; ++i) {
+        mz_zip_archive_file_stat st;
+        if (!mz_zip_reader_file_stat(&zip, i, &st) || st.m_is_directory) continue;
+        if (st.m_uncomp_size != AS_EXPECTED_ROM_SIZE) continue;
+        ++sized;
+        sized_index = (int)i;
+        if (pick < 0 && has_rom_extension(st.m_filename)) pick = (int)i;
+    }
+    if (pick < 0 && sized == 1) pick = sized_index;
+
+    bool ok = pick >= 0 &&
+              mz_zip_reader_extract_to_mem(&zip, (mz_uint)pick, out, AS_EXPECTED_ROM_SIZE, 0);
+    mz_zip_reader_end(&zip);
+    if (ok) *out_len = AS_EXPECTED_ROM_SIZE;
+    return ok;
+}
+
+/* Reads a raw ROM, or a zipped one (detected by its "PK" signature). */
+static bool read_rom_file(const char *path, uint8_t *out, size_t *out_len) {
     FILE *fp = fopen(path, "rb");
     if (!fp) {
         return false;
     }
-    memset(sys->rom, 0, sizeof(sys->rom));
-    size_t nread = fread(sys->rom, 1, sizeof(sys->rom), fp);
+    uint8_t sig[4] = {0};
+    size_t got = fread(sig, 1, sizeof(sig), fp);
+    if (got == 4 && sig[0] == 'P' && sig[1] == 'K' && sig[2] == 3 && sig[3] == 4) {
+        fclose(fp);
+        return read_rom_from_zip(path, out, out_len);
+    }
+    rewind(fp);
+    *out_len = fread(out, 1, AS_EXPECTED_ROM_SIZE, fp);
     fclose(fp);
-    if (nread != AS_EXPECTED_ROM_SIZE) {
+    return true;
+}
+
+bool as_rom_load(md_system_t *sys, const char *path) {
+    if (!sys || !path) {
+        return false;
+    }
+    memset(sys->rom, 0, sizeof(sys->rom));
+    size_t nread = 0;
+    if (!read_rom_file(path, sys->rom, &nread) || nread != AS_EXPECTED_ROM_SIZE) {
         return false;
     }
 

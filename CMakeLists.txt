@@ -7,6 +7,13 @@ set(CMAKE_C_EXTENSIONS OFF)
 
 find_package(SDL2 REQUIRED)
 
+# Vendored miniz (MIT) for reading zipped ROMs
+add_library(miniz STATIC third_party/miniz/miniz.c)
+target_include_directories(miniz PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/third_party/miniz)
+set_target_properties(miniz PROPERTIES C_EXTENSIONS ON)
+target_compile_definitions(miniz PRIVATE _LARGEFILE64_SOURCE PUBLIC MINIZ_NO_ZLIB_COMPATIBLE_NAMES)
+target_compile_options(miniz PRIVATE -w)
+
 add_library(alien_storm_core STATIC
     src/rom.c
     src/config.c
@@ -39,7 +46,7 @@ target_compile_options(alien_storm_core PRIVATE
     -Wall -Wextra -Wno-unused-parameter
 )
 
-target_link_libraries(alien_storm_core PUBLIC m)
+target_link_libraries(alien_storm_core PUBLIC m PRIVATE miniz)
 
 add_executable(alien_storm
     src/main.c
@@ -64,6 +71,7 @@ add_executable(test_alien_storm
 
 target_link_libraries(test_alien_storm PRIVATE
     alien_storm_core
+    miniz
 )
 
 target_compile_options(test_alien_storm PRIVATE
@@ -72,6 +80,7 @@ target_compile_options(test_alien_storm PRIVATE
 
 add_test(
     NAME alien_storm_verification
+    WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
     COMMAND test_alien_storm "${CMAKE_CURRENT_SOURCE_DIR}/game/Alien Storm (World).md"
 )
 

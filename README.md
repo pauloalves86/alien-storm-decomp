@@ -6,7 +6,7 @@ Decompilation and native C11 port of **Alien Storm (World)** for the Sega Mega D
 
 ## Supported ROM Dump
 
-Place your legal dump of the game inside the `game/` directory. The project verifies the ROM against the following canonical metadata:
+Place your legal dump of the game inside the `game/` directory. The ROM can also be zipped (`.zip`): the game reads the ROM inside it. The project verifies the ROM against the following canonical metadata:
 
 | Property | Value |
 | --- | --- |

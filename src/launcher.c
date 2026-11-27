@@ -130,11 +130,11 @@ static bool open_system_file_dialog(char *out_path, size_t out_size) {
 
     const char *cmds[2];
     if (prefer_kde) {
-        cmds[0] = "kdialog --title 'Select Alien Storm Mega Drive ROM' --getopenfilename . '*.md *.bin *.gen *.smd|Mega Drive ROMs' 2>/dev/null";
-        cmds[1] = "zenity --file-selection --title='Select Alien Storm Mega Drive ROM' --file-filter='Mega Drive ROMs | *.md *.bin *.gen *.smd' --file-filter='All files | *' 2>/dev/null";
+        cmds[0] = "kdialog --title 'Select Alien Storm Mega Drive ROM' --getopenfilename . '*.md *.bin *.gen *.zip|Mega Drive ROMs' 2>/dev/null";
+        cmds[1] = "zenity --file-selection --title='Select Alien Storm Mega Drive ROM' --file-filter='Mega Drive ROMs | *.md *.bin *.gen *.zip' --file-filter='All files | *' 2>/dev/null";
     } else {
-        cmds[0] = "zenity --file-selection --title='Select Alien Storm Mega Drive ROM' --file-filter='Mega Drive ROMs | *.md *.bin *.gen *.smd' --file-filter='All files | *' 2>/dev/null";
-        cmds[1] = "kdialog --title 'Select Alien Storm Mega Drive ROM' --getopenfilename . '*.md *.bin *.gen *.smd|Mega Drive ROMs' 2>/dev/null";
+        cmds[0] = "zenity --file-selection --title='Select Alien Storm Mega Drive ROM' --file-filter='Mega Drive ROMs | *.md *.bin *.gen *.zip' --file-filter='All files | *' 2>/dev/null";
+        cmds[1] = "kdialog --title 'Select Alien Storm Mega Drive ROM' --getopenfilename . '*.md *.bin *.gen *.zip|Mega Drive ROMs' 2>/dev/null";
     }
 
     for (int i = 0; i < 2; ++i) {
@@ -180,7 +180,7 @@ static void check_rom_path(const char *path, rom_check_t *out) {
         return;
     }
     if (!as_rom_load(tmp, path)) {
-        snprintf(out->status_text, sizeof(out->status_text), "ROM NOT FOUND OR INVALID SIZE (NEED 512 KB)");
+        snprintf(out->status_text, sizeof(out->status_text), "ROM NOT FOUND OR INVALID SIZE (NEED 512 KB .MD/.BIN/.ZIP)");
         free(tmp);
         return;
     }
