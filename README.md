@@ -119,6 +119,19 @@ cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DAS_BUNDLE_SDL3=ON -DAS_RELE
 cmake --build build --target package
 ```
 
+## Recomp Achievements
+
+The game supports [Recomp Achievements](https://github.com/elripalda/RecompAchievements)
+(SDK vendored in `third_party/rl-achievements`, free for games under its own license). When
+RecompLauncher starts it with achievements on, it connects and checks the list's memory rules
+every frame; otherwise it does nothing.
+
+For list authors: the console is `md`, and rule addresses are offsets into the Mega Drive's 64 KB
+work RAM, `0x0000`–`0xFFFF` = 68000 address `0xFF0000`–`0xFFFFFF`, in the console's own big-endian
+byte order (so use `0xI`/`0xG` for 16/32-bit values). For example, `0xIC900=h4EB9` is true once
+the game has installed its DMA trampoline at `0xFFFFC900`. Named RAM addresses are in
+`include/alien_storm.h` and `docs/function_map.md`.
+
 ## Controls (Player 1)
 
 | Mega Drive Input | Keyboard | Gamepad |

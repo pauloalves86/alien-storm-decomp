@@ -7,6 +7,8 @@ set(CMAKE_C_EXTENSIONS OFF)
 
 find_package(SDL3 REQUIRED CONFIG)
 
+set(AS_RELEASE_VERSION "dev" CACHE STRING "Version used in release package names")
+
 # Vendored miniz (MIT) for reading zipped ROMs
 add_library(miniz STATIC third_party/miniz/miniz.c)
 target_include_directories(miniz PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/third_party/miniz)
@@ -57,16 +59,22 @@ if(NOT WIN32)
     target_link_libraries(alien_storm_core PUBLIC m)
 endif()
 
+# Recomp Achievements SDK (vendored; free for games, see its LICENSE)
+add_subdirectory(third_party/rl-achievements/sdk EXCLUDE_FROM_ALL)
+
 add_executable(alien_storm
     src/main.c
+    src/achievements.c
     src/launcher.c
     src/platform_sdl.c
 )
 
 target_link_libraries(alien_storm PRIVATE
     alien_storm_core
+    rl_achievements
     SDL3::SDL3
 )
+target_compile_definitions(alien_storm PRIVATE AS_VERSION_STRING="${AS_RELEASE_VERSION}")
 
 target_compile_options(alien_storm PRIVATE
     ${AS_WARNINGS}
@@ -96,7 +104,6 @@ add_test(
 # Release packaging: `cmake --build build --target package` writes
 # alien-storm-<version>-<System>-<arch>.tar.gz with the executable and
 # recomplauncher.json side by side at the top. No game files are packaged.
-set(AS_RELEASE_VERSION "dev" CACHE STRING "Version used in release package names")
 
 # Find bundled libraries next to the program: lib/ on Linux and macOS.
 if(APPLE)

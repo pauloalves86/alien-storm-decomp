@@ -2,6 +2,7 @@
 #include "alien_storm_funcs.h"
 #include "as_config.h"
 #include "as_log.h"
+#include "as_achievements.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -147,12 +148,14 @@ int main(int argc, char **argv) {
     as_log_info("  Mapped:   %zu C11 functions\n", g_as_function_map_count);
 
     md_system_reset(sys);
+    as_ach_start(sys);
 
     int rc = AS_EXIT_OK;
     if (headless) {
         int frames = (max_frames > 0) ? max_frames : 300;
         for (int f = 0; f < frames; ++f) {
             md_system_run_frame(sys);
+            as_ach_frame();
         }
         as_log_info("Headless run complete: %llu frames, %llu VBlanks, %u DMAs, %llu hand-C calls, state=%u\n",
                (unsigned long long)sys->frame_count,
@@ -172,6 +175,7 @@ int main(int argc, char **argv) {
         rc = as_platform_run_sdl(sys, &cfg, max_frames, screenshot_path);
     }
 
+    as_ach_stop();
     free(sys);
     as_log_info("Exited with code %d\n", rc);
     return rc;

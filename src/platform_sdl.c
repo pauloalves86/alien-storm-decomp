@@ -1,5 +1,6 @@
 #include "alien_storm.h"
 #include "as_log.h"
+#include "as_achievements.h"
 
 #include <SDL3/SDL.h>
 #include <stdio.h>
@@ -147,6 +148,7 @@ int as_platform_run_sdl(md_system_t *sys, const as_config_t *cfg,
         sys->io.pad[1] = poll_gamepad(controllers[1]);
 
         md_system_run_frame(sys);
+        as_ach_frame();
 
         SDL_UpdateTexture(texture, NULL, sys->vdp.framebuffer, MD_VDP_WIDTH * (int)sizeof(uint32_t));
         SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
