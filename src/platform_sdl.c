@@ -102,13 +102,8 @@ int as_platform_run_sdl(md_system_t *sys, const as_config_t *cfg,
         SDL_PauseAudioDevice(audio_dev, 0);
     }
 
+    /* Pads present at start arrive as SDL_CONTROLLERDEVICEADDED events too. */
     SDL_GameController *controllers[2] = { NULL, NULL };
-    int num_joys = SDL_NumJoysticks();
-    for (int i = 0, c = 0; i < num_joys && c < 2; ++i) {
-        if (SDL_IsGameController(i)) {
-            controllers[c++] = SDL_GameControllerOpen(i);
-        }
-    }
 
     int16_t audio_buf[800 * 2];
     bool running = true;
@@ -123,6 +118,30 @@ int as_platform_run_sdl(md_system_t *sys, const as_config_t *cfg,
                 running = false;
             } else if (ev.type == SDL_KEYDOWN && ev.key.keysym.sym == SDLK_ESCAPE) {
                 running = false;
+            } else if (ev.type == SDL_CONTROLLERDEVICEADDED) {
+                /* A pad plugged in after start takes the first free player slot. */
+                SDL_JoystickID id = SDL_JoystickGetDeviceInstanceID(ev.cdevice.which);
+                bool already_open = false;
+                for (int i = 0; i < 2; ++i) {
+                    if (controllers[i] &&
+                        SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(controllers[i])) == id) {
+                        already_open = true;
+                    }
+                }
+                for (int i = 0; i < 2 && !already_open; ++i) {
+                    if (!controllers[i]) {
+                        controllers[i] = SDL_GameControllerOpen(ev.cdevice.which);
+                        break;
+                    }
+                }
+            } else if (ev.type == SDL_CONTROLLERDEVICEREMOVED) {
+                for (int i = 0; i < 2; ++i) {
+                    if (controllers[i] &&
+                        SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(controllers[i])) == ev.cdevice.which) {
+                        SDL_GameControllerClose(controllers[i]);
+                        controllers[i] = NULL;
+                    }
+                }
             }
         }
 
