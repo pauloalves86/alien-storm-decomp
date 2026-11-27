@@ -70,7 +70,7 @@ int main(int argc, char **argv) {
         } else {
             fprintf(stderr, "Unknown option: %s\n", argv[i]);
             print_usage(argv[0]);
-            return 1;
+            return AS_EXIT_USAGE;
         }
     }
 
@@ -96,15 +96,23 @@ int main(int argc, char **argv) {
     md_system_t *sys = calloc(1, sizeof(md_system_t));
     if (!sys) {
         fprintf(stderr, "Out of memory\n");
-        return 1;
+        return AS_EXIT_NO_MEMORY;
     }
     md_system_init(sys);
 
     if (!as_rom_load(sys, cfg.rom_path)) {
-        fprintf(stderr, "ERROR: Failed to load ROM '%s' (expected %u bytes)\n",
-                cfg.rom_path, AS_EXPECTED_ROM_SIZE);
+        FILE *probe = fopen(cfg.rom_path, "rb");
+        int code = probe ? AS_EXIT_ROM_INVALID : AS_EXIT_ROM_NOT_FOUND;
+        if (probe) fclose(probe);
+        if (code == AS_EXIT_ROM_NOT_FOUND) {
+            fprintf(stderr, "ERROR: Can't open the ROM '%s'.\n", cfg.rom_path);
+        } else {
+            fprintf(stderr, "ERROR: '%s' isn't the Alien Storm ROM: it must be the %u-byte "
+                    "(512 KB) Mega Drive dump in .md/.bin format.\n",
+                    cfg.rom_path, AS_EXPECTED_ROM_SIZE);
+        }
         free(sys);
-        return 1;
+        return code;
     }
 
     printf("Alien Storm (Mega Drive) — C11 Decompilation\n");
@@ -123,7 +131,7 @@ int main(int argc, char **argv) {
 
     md_system_reset(sys);
 
-    int rc = 0;
+    int rc = AS_EXIT_OK;
     if (headless) {
         int frames = (max_frames > 0) ? max_frames : 300;
         for (int f = 0; f < frames; ++f) {
@@ -140,7 +148,7 @@ int main(int argc, char **argv) {
                 printf("Saved screenshot to %s\n", screenshot_path);
             } else {
                 fprintf(stderr, "Failed to save screenshot to %s\n", screenshot_path);
-                rc = 1;
+                rc = AS_EXIT_SCREENSHOT;
             }
         }
     } else {

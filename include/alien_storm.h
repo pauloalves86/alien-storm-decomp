@@ -14,6 +14,15 @@
 #define AS_EXPECTED_SHA256     "d96bec6f16889a9cc313a1eb9e31e12022547ff6c9cceb2129db9f4adf38357e"
 #define AS_DEFAULT_ROM_PATH    "game/Alien Storm (World).md"
 
+/* Process exit codes (also listed in recomplauncher.json "exit_codes") */
+#define AS_EXIT_OK             0
+#define AS_EXIT_USAGE          1  /* unknown or malformed command-line option */
+#define AS_EXIT_ROM_NOT_FOUND  2  /* the ROM file could not be opened */
+#define AS_EXIT_ROM_INVALID    3  /* the file is not a 512 KB Mega Drive ROM */
+#define AS_EXIT_VIDEO          4  /* SDL could not open the window or renderer */
+#define AS_EXIT_NO_MEMORY      5
+#define AS_EXIT_SCREENSHOT     6  /* --screenshot could not be written */
+
 /* Motorola 68000 Status Register bits */
 #define M68K_SR_C        0x0001u
 #define M68K_SR_V        0x0002u

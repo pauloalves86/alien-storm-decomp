@@ -42,7 +42,7 @@ int as_platform_run_sdl(md_system_t *sys, const as_config_t *cfg,
                         int max_frames, const char *screenshot_path) {
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER) != 0) {
         fprintf(stderr, "SDL_Init failed: %s\n", SDL_GetError());
-        return 1;
+        return AS_EXIT_VIDEO;
     }
 
     int scale = (cfg && cfg->scale >= 2 && cfg->scale <= 5) ? cfg->scale : 3;
@@ -60,7 +60,7 @@ int as_platform_run_sdl(md_system_t *sys, const as_config_t *cfg,
     if (!window) {
         fprintf(stderr, "SDL_CreateWindow failed: %s\n", SDL_GetError());
         SDL_Quit();
-        return 1;
+        return AS_EXIT_VIDEO;
     }
 
     SDL_Renderer *renderer = SDL_CreateRenderer(
@@ -68,6 +68,12 @@ int as_platform_run_sdl(md_system_t *sys, const as_config_t *cfg,
     );
     if (!renderer) {
         renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE);
+    }
+    if (!renderer) {
+        fprintf(stderr, "SDL_CreateRenderer failed: %s\n", SDL_GetError());
+        SDL_DestroyWindow(window);
+        SDL_Quit();
+        return AS_EXIT_VIDEO;
     }
     SDL_RenderSetLogicalSize(renderer, MD_VDP_WIDTH, MD_VDP_HEIGHT);
 
@@ -153,8 +159,11 @@ int as_platform_run_sdl(md_system_t *sys, const as_config_t *cfg,
         }
     }
 
-    if (screenshot_path && screenshot_path[0] != '\0') {
-        md_vdp_save_bmp(&sys->vdp, screenshot_path);
+    int rc = AS_EXIT_OK;
+    if (screenshot_path && screenshot_path[0] != '\0' &&
+        !md_vdp_save_bmp(&sys->vdp, screenshot_path)) {
+        fprintf(stderr, "Failed to save screenshot to %s\n", screenshot_path);
+        rc = AS_EXIT_SCREENSHOT;
     }
 
     for (int i = 0; i < 2; ++i) {
@@ -165,5 +174,5 @@ int as_platform_run_sdl(md_system_t *sys, const as_config_t *cfg,
     SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);
     SDL_Quit();
-    return 0;
+    return rc;
 }
