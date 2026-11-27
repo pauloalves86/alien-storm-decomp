@@ -41,7 +41,7 @@ Place your legal dump of the game inside the `game/` directory. The ROM can also
 ## Prerequisites
 
 - **C11 compiler**: GCC or Clang
-- **CMake** (>= 3.16)
+- **CMake** (>= 3.21)
 - **Ninja**
 - **SDL3** (3.2 or newer) development libraries (`SDL3`)
 - **Python 3** + system `libcapstone` (only needed if regenerating the function map via `tools/decompile_rom.py`)
@@ -99,14 +99,25 @@ game opens full screen; your saved window setting is left as it is.
 
 ### Release packages
 
+Pushing a tag like `v1.0.0` runs `.github/workflows/build.yml`, which builds on Linux (in
+Ubuntu 22.04, for an old glibc), Windows and macOS, and publishes a GitHub release with:
+
+- `alien-storm-v1.0.0-Linux-x86_64.tar.gz` and `alien-storm-v1.0.0-Linux-x86_64.AppImage`
+  (the same folder, packed both ways)
+- `alien-storm-v1.0.0-Windows-x64.zip`
+- `alien-storm-v1.0.0-macOS-arm64.zip`
+
+Each has the game, its SDL3 library and `recomplauncher.json` at the top, as
+[RecompLauncher](https://recomplauncher.com) expects. No game files are packaged. A tag with a
+`-` in it (`v1.1.0-beta.1`) is published as a pre-release. Every push and pull request runs the
+same builds without publishing.
+
+To package locally:
+
 ```bash
-cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DAS_RELEASE_VERSION=v1.0.0
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DAS_BUNDLE_SDL3=ON -DAS_RELEASE_VERSION=v1.0.0
 cmake --build build --target package
 ```
-
-This writes `build/alien-storm-v1.0.0-Linux-x86_64.tar.gz` with `alien_storm` and
-`recomplauncher.json` side by side at the top, as [RecompLauncher](https://recomplauncher.com)
-expects. No game files are packaged.
 
 ## Controls (Player 1)
 

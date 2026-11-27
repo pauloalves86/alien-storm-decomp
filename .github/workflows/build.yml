@@ -1,0 +1,177 @@
+name: Build
+
+# Builds Linux, Windows and macOS on every push and pull request.
+# Pushing a tag like v1.0.0 also publishes a GitHub release with:
+#   alien-storm-v1.0.0-Linux-x86_64.tar.gz
+#   alien-storm-v1.0.0-Linux-x86_64.AppImage
+#   alien-storm-v1.0.0-Windows-x64.zip
+#   alien-storm-v1.0.0-macOS-arm64.zip
+# Each holds the game, SDL3 and recomplauncher.json at the top. No game files.
+
+on:
+  push:
+    branches: [master]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+env:
+  SDL3_TAG: release-3.4.20
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    # Built on an old glibc (2.35) so the build runs on older systems too.
+    container: ubuntu:22.04
+    steps:
+      - name: Install build tools
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            ca-certificates git curl file build-essential cmake ninja-build pkg-config \
+            libasound2-dev libpulse-dev libpipewire-0.3-dev libx11-dev libxext-dev \
+            libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev \
+            libxkbcommon-dev libdrm-dev libgbm-dev libgl1-mesa-dev libgles2-mesa-dev \
+            libegl1-mesa-dev libdbus-1-dev libibus-1.0-dev libudev-dev libwayland-dev \
+            libdecor-0-dev
+
+      - uses: actions/checkout@v4
+
+      - name: Version
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then echo "VERSION=$GITHUB_REF_NAME" >> "$GITHUB_ENV"
+          else echo "VERSION=dev-${GITHUB_SHA::7}" >> "$GITHUB_ENV"; fi
+
+      - name: Build SDL3
+        run: |
+          git clone --depth 1 --branch "$SDL3_TAG" https://github.com/libsdl-org/SDL.git /tmp/SDL
+          cmake -S /tmp/SDL -B /tmp/SDL/build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DSDL_SHARED=ON -DSDL_STATIC=OFF -DSDL_TEST_LIBRARY=OFF
+          cmake --build /tmp/SDL/build
+          cmake --install /tmp/SDL/build --prefix /opt/sdl3
+
+      - name: Build the game
+        run: |
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=/opt/sdl3 \
+            -DAS_BUNDLE_SDL3=ON -DAS_RELEASE_VERSION="$VERSION"
+          cmake --build build
+
+      - name: Package tarball and AppImage
+        shell: bash
+        run: |
+          NAME="alien-storm-$VERSION-Linux-x86_64"
+          cmake --install build --prefix "dist/$NAME"
+          cp packaging/linux/AppRun packaging/linux/alien-storm.desktop \
+             packaging/linux/alien-storm.png "dist/$NAME/"
+          # Smoke test: runs from its own folder and finds the bundled SDL3
+          (cd /tmp && "$GITHUB_WORKSPACE/dist/$NAME/AppRun" --help)
+          ldd "dist/$NAME/alien_storm" | grep "dist/$NAME/lib/libSDL3"
+          tar -C dist -czf "dist/$NAME.tar.gz" "$NAME"
+          curl -fsSL -o /tmp/appimagetool \
+            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x /tmp/appimagetool
+          ARCH=x86_64 /tmp/appimagetool --appimage-extract-and-run "dist/$NAME" "dist/$NAME.AppImage"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: |
+            dist/*.tar.gz
+            dist/*.AppImage
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then echo "VERSION=$GITHUB_REF_NAME" >> "$GITHUB_ENV"
+          else echo "VERSION=dev-${GITHUB_SHA::7}" >> "$GITHUB_ENV"; fi
+
+      - name: Build SDL3
+        shell: bash
+        run: |
+          git clone --depth 1 --branch "$SDL3_TAG" https://github.com/libsdl-org/SDL.git ../SDL
+          cmake -S ../SDL -B ../SDL/build -A x64 -DSDL_SHARED=ON -DSDL_STATIC=OFF -DSDL_TEST_LIBRARY=OFF
+          cmake --build ../SDL/build --config Release
+          cmake --install ../SDL/build --config Release --prefix ../sdl3
+
+      - name: Build the game
+        shell: bash
+        run: |
+          cmake -B build -A x64 -DCMAKE_PREFIX_PATH="$(cd ../sdl3 && pwd -W)" \
+            -DAS_BUNDLE_SDL3=ON -DAS_RELEASE_VERSION="$VERSION"
+          cmake --build build --config Release
+
+      - name: Package zip
+        shell: pwsh
+        run: |
+          $name = "alien-storm-$env:VERSION-Windows-x64"
+          cmake --install build --config Release --prefix "dist/$name"
+          & "dist/$name/alien_storm.exe" --help
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Compress-Archive -Path "dist/$name" -DestinationPath "dist/$name.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/*.zip
+
+  macos:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then echo "VERSION=$GITHUB_REF_NAME" >> "$GITHUB_ENV"
+          else echo "VERSION=dev-${GITHUB_SHA::7}" >> "$GITHUB_ENV"; fi
+
+      - name: Build SDL3
+        run: |
+          brew install ninja
+          git clone --depth 1 --branch "$SDL3_TAG" https://github.com/libsdl-org/SDL.git ../SDL
+          cmake -S ../SDL -B ../SDL/build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DSDL_SHARED=ON -DSDL_STATIC=OFF -DSDL_TEST_LIBRARY=OFF -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+          cmake --build ../SDL/build
+          cmake --install ../SDL/build --prefix "$PWD/../sdl3"
+
+      - name: Build the game
+        run: |
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$PWD/../sdl3" \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 -DAS_BUNDLE_SDL3=ON -DAS_RELEASE_VERSION="$VERSION"
+          cmake --build build
+
+      - name: Package zip
+        run: |
+          NAME="alien-storm-$VERSION-macOS-arm64"
+          cmake --install build --prefix "dist/$NAME"
+          (cd /tmp && "$GITHUB_WORKSPACE/dist/$NAME/alien_storm" --help)
+          (cd dist && zip -ry "$NAME.zip" "$NAME")
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: dist/*.zip
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux, windows, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}

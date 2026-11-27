@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.16)
+cmake_minimum_required(VERSION 3.21)
 project(alien_storm C)
 
 set(CMAKE_C_STANDARD 11)
@@ -98,7 +98,23 @@ add_test(
 # recomplauncher.json side by side at the top. No game files are packaged.
 set(AS_RELEASE_VERSION "dev" CACHE STRING "Version used in release package names")
 
+# Find bundled libraries next to the program: lib/ on Linux and macOS.
+if(APPLE)
+    set_target_properties(alien_storm PROPERTIES INSTALL_RPATH "@executable_path/lib")
+elseif(UNIX)
+    set_target_properties(alien_storm PROPERTIES INSTALL_RPATH "$ORIGIN/lib")
+endif()
+
 install(TARGETS alien_storm RUNTIME DESTINATION .)
+
+# Release builds ship SDL3 with the game (next to the .exe on Windows, lib/ elsewhere).
+option(AS_BUNDLE_SDL3 "Install the SDL3 shared library with the game" OFF)
+if(AS_BUNDLE_SDL3)
+    install(IMPORTED_RUNTIME_ARTIFACTS SDL3::SDL3-shared
+        RUNTIME DESTINATION .
+        LIBRARY DESTINATION lib
+    )
+endif()
 install(FILES
     ${CMAKE_CURRENT_SOURCE_DIR}/recomplauncher.json
     ${CMAKE_CURRENT_SOURCE_DIR}/README.md

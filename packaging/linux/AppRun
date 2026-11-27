@@ -1,0 +1,4 @@
+#!/bin/sh
+# Runs from wherever the AppImage is unpacked: finds the game from its own path.
+HERE="$(dirname "$(readlink -f "$0")")"
+exec "$HERE/alien_storm" "$@"

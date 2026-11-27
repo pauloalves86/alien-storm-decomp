@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Alien Storm
+Comment=Native C11 port of Alien Storm (Mega Drive). Needs your own ROM.
+Exec=alien_storm
+Icon=alien-storm
+Categories=Game;ActionGame;
+Terminal=false
