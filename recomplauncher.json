@@ -25,7 +25,7 @@
       "id": "main",
       "format": "ini",
       "file": [{ "path": "{data}/config.ini" }],
-      "new": { "scale": "3", "fullscreen": "0" }
+      "new": { "scale": "3", "fullscreen": "0", "widescreen": "0" }
     }
   ],
   "settings": [
@@ -44,7 +44,7 @@
       "id": "scale",
       "label": "Window Size",
       "group": "Display",
-      "help": "How many times the console's 320x224 picture is scaled up.",
+      "help": "How many times the console's 320x224 picture is scaled up (a quarter wider with Widescreen on).",
       "when": { "fullscreen": "0" },
       "choices": [
         { "label": "2x (640x448)", "set": { "scale": "2" } },
@@ -53,6 +53,17 @@
         { "label": "5x (1600x1120)", "set": { "scale": "5" } }
       ],
       "defaults": { "scale": "3" }
+    },
+    {
+      "id": "widescreen",
+      "label": "Aspect Ratio",
+      "group": "Display",
+      "help": "Widescreen (beta) shows more of each stage on both sides; menus and other screens stay 4:3.",
+      "choices": [
+        { "label": "Original (4:3)", "set": { "widescreen": "0" } },
+        { "label": "Widescreen (beta)", "set": { "widescreen": "1" } }
+      ],
+      "defaults": { "widescreen": "0" }
     }
   ],
   "exit_codes": {
