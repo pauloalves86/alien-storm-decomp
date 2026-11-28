@@ -59,9 +59,60 @@ static uint16_t wide_sprite_left(md_system_t *sys) {
     return (uint16_t)(0x80 - MD_VDP_WIDE_EXTRA + vdp->wide_shift - AS_WIDE_SPRITE_SLACK);
 }
 
+/* How far the wide view is moved inward at a level's start or end, for a
+ * camera at level x cam (screen left edge, without the +0x1000 base). */
+static int wide_shift_at(md_system_t *sys, int cam) {
+    int level_end = (int16_t)md_read16(sys, AS_RAM_STREAM_END) - 0x1000 + MD_VDP_WIDTH;
+    int view_left = cam - MD_VDP_WIDE_EXTRA;
+    int view_right = cam + MD_VDP_WIDTH + MD_VDP_WIDE_EXTRA;
+    int shift = 0;
+    if (view_left < 0) {
+        shift = -view_left;             /* level start: move right */
+    } else if (view_right > level_end) {
+        shift = level_end - view_right; /* level end: move left */
+    }
+    if (shift > MD_VDP_WIDE_EXTRA) shift = MD_VDP_WIDE_EXTRA;
+    if (shift < -MD_VDP_WIDE_EXTRA) shift = -MD_VDP_WIDE_EXTRA;
+    return shift;
+}
+
+static bool wide_stage(md_system_t *sys) {
+    return md_read8(sys, AS_RAM_STREAM_MODE) == 0u && md_read16(sys, AS_RAM_STREAM_ON) != 0u;
+}
+
 int as_wide_patch(md_system_t *sys, uint32_t pc) {
     md_cpu_t *cpu = &sys->cpu;
     switch (pc) {
+        case 0x0069FCu: {
+            /* Player walk limits (0x006978, for each player in a6): x stays
+             * between camera + 0x20 and camera + 0x120, 32 pixels inside the
+             * 320-pixel view, and $5B(a6) records which limit was hit.
+             * 0069FC: move.w $f388.w, d0 ; addi.w #$20, d0 ; cmp.w $10(a6), d0
+             * 006A08: bcs.b $6a18 ; move.w d0, $10(a6) ; clr.w $40(a6) ; move.b #4, $5b(a6)
+             * 006A18: addi.w #$100, d0 ; (tst.b $f35e.w ; beq ; subi.w #$60, d0)
+             * 006A26: cmp.w $10(a6), d0 ; bcc.b $6a3a ; move.w d0, $10(a6) ; clr.w $40(a6) ; move.b #8, $5b(a6)
+             * Widescreen: the same margins inside the wide view. Only on normal
+             * stages ($F35E = 0); the next instruction (tst.b) sets the flags. */
+            if (!sys->vdp.wide_frame || !wide_stage(sys)) return 0;
+            uint32_t a6 = cpu->a[6];
+            uint16_t cam = md_read16(sys, AS_RAM_CAMERA_X);
+            int shift = wide_shift_at(sys, (int16_t)cam - 0x1000);
+            uint16_t left = (uint16_t)(cam + 0x20 - MD_VDP_WIDE_EXTRA + shift);
+            uint16_t right = (uint16_t)(cam + 0x120 + MD_VDP_WIDE_EXTRA + shift);
+            if (md_read16(sys, a6 + 0x10u) <= left) {
+                md_write16(sys, a6 + 0x10u, left);
+                md_write16(sys, a6 + 0x40u, 0);
+                md_write8(sys, a6 + 0x5Bu, 4);
+            }
+            if (md_read16(sys, a6 + 0x10u) > right) {
+                md_write16(sys, a6 + 0x10u, right);
+                md_write16(sys, a6 + 0x40u, 0);
+                md_write8(sys, a6 + 0x5Bu, 8);
+            }
+            cpu->d[0] = (cpu->d[0] & 0xFFFF0000u) | right;
+            cpu->pc = 0x006A3Au;
+            return 70;
+        }
         case 0x005600u: {
             /* 005600: cmp.w $f388.w, d0 ; 005604: ble.b $5620 (draw) else $5606 (done)
              * Neither target reads the flags, so only the branch is reproduced. */
@@ -118,23 +169,10 @@ int as_wide_patch(md_system_t *sys, uint32_t pc) {
 void as_wide_frame_begin(md_system_t *sys) {
     md_vdp_t *vdp = &sys->vdp;
     vdp->wide_shift = 0;
-    if (md_read8(sys, AS_RAM_STREAM_MODE) != 0u || md_read16(sys, AS_RAM_STREAM_ON) == 0u) {
-        return; /* not a normal scrolling stage */
-    }
+    if (!wide_stage(sys)) return; /* not a normal scrolling stage */
     /* The camera as this frame will show it: plane A's scroll in VRAM (the RAM
      * copy can already be a frame ahead). level x of the screen's left edge. */
     uint16_t hs_addr = (uint16_t)((vdp->reg[13] & 0x3Fu) << 10);
     int16_t hscroll = (int16_t)(((uint16_t)vdp->vram[hs_addr] << 8) | vdp->vram[hs_addr + 1u]);
-    int cam = -(int)hscroll;
-    int level_end = (int16_t)md_read16(sys, AS_RAM_STREAM_END) - 0x1000 + MD_VDP_WIDTH;
-
-    int view_left = cam - MD_VDP_WIDE_EXTRA;
-    int view_right = cam + MD_VDP_WIDTH + MD_VDP_WIDE_EXTRA;
-    if (view_left < 0) {
-        vdp->wide_shift = -view_left;             /* level start: move right */
-    } else if (view_right > level_end) {
-        vdp->wide_shift = level_end - view_right; /* level end: move left */
-    }
-    if (vdp->wide_shift > MD_VDP_WIDE_EXTRA) vdp->wide_shift = MD_VDP_WIDE_EXTRA;
-    if (vdp->wide_shift < -MD_VDP_WIDE_EXTRA) vdp->wide_shift = -MD_VDP_WIDE_EXTRA;
+    vdp->wide_shift = wide_shift_at(sys, -(int)hscroll);
 }
