@@ -398,6 +398,16 @@ void md_vdp_render_scanline(md_vdp_t *vdp, int line) {
     if (vdp->wide_frame) {
         width = MD_VDP_WIDE_WIDTH;
         x0 = -MD_VDP_WIDE_EXTRA;
+        /* Status-bar rows stay centered; the playfield may be moved to stay inside the level. */
+        bool down = (vdp->reg[18] & 0x80u) != 0;
+        int vp = (vdp->reg[18] & 0x1Fu) * 8;
+        bool status_row = down ? (line >= vp) : (line < vp);
+        if (!status_row) {
+            int shift = vdp->wide_shift;
+            if (shift > MD_VDP_WIDE_EXTRA) shift = MD_VDP_WIDE_EXTRA;
+            if (shift < -MD_VDP_WIDE_EXTRA) shift = -MD_VDP_WIDE_EXTRA;
+            x0 += shift;
+        }
     }
     uint8_t line_color[MD_VDP_WIDE_WIDTH];
     uint8_t line_prio[MD_VDP_WIDE_WIDTH];

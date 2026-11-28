@@ -216,6 +216,15 @@ uint16_t md_cpu_pop16(md_system_t *sys);
 uint32_t md_cpu_pop32(md_system_t *sys);
 void     md_cpu_set_sr(md_system_t *sys, uint16_t new_sr);
 
+/* Widescreen game patches (src/widescreen.c). Called before each instruction
+ * while widescreen is on: if pc is a patched instruction, does it the
+ * widescreen way, sets pc to what runs next, and returns its cycle count;
+ * otherwise returns 0 and the instruction runs as the original. */
+int      as_wide_patch(md_system_t *sys, uint32_t pc);
+/* Called before each frame is drawn while widescreen is on: keeps the wide
+ * view inside the level (sets vdp.wide_shift). */
+void     as_wide_frame_begin(md_system_t *sys);
+
 /* Audio (src/md_audio.c) */
 void     md_audio_reset(md_audio_t *audio);
 void     md_audio_z80_tick(md_audio_t *audio);

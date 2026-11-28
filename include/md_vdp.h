@@ -41,6 +41,10 @@ typedef struct md_vdp {
      * wide_frame says whether this frame is drawn wide (else it is pillarboxed). */
     bool     wide_enabled;
     bool     wide_frame;
+    /* Set by the game patches each frame: moves the wide view right (+) or left (-)
+     * by up to MD_VDP_WIDE_EXTRA so it stays inside the level. The status-bar
+     * rows are never moved. */
+    int      wide_shift;
     uint32_t framebuffer_wide[MD_VDP_WIDE_WIDTH * MD_VDP_HEIGHT];
     uint32_t dma_count;
     uint32_t frames_rendered;

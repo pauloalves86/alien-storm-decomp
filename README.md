@@ -97,9 +97,11 @@ Place your legal dump of the game inside the `game/` directory. The ROM can also
 
 `--widescreen` (or `widescreen=1` in `config.ini`, or the launcher's WIDESCREEN button) draws
 stages 40 pixels wider on each side. Title, menus and other 320-pixel screens stay 4:3 with
-black bars. Work in progress: the game only prepares scenery and enemies for the original
-320-pixel view, so the side areas can show empty strips, and enemies can appear in them
-suddenly. The status bar stays centered.
+black bars. The level streamer is patched to draw scenery further ahead, and at the start
+and end of a level the view slides inward instead of showing past its edge
+(`src/widescreen.c`). The status bar stays centered. Work in progress: enemies are still
+spawned and removed for the original 320-pixel view, so they can appear or vanish in the
+side areas.
 
 Settings live in `config.ini` in the game's config folder: `~/.config/alien-storm` on Linux,
 `%APPDATA%\alien-storm` on Windows, `~/Library/Application Support/alien-storm` on macOS, or

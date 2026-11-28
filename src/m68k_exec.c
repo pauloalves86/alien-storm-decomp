@@ -387,6 +387,13 @@ int md_cpu_step(md_system_t *sys) {
         cpu->cycles += 16;
         return 16;
     }
+    if (sys->vdp.wide_enabled) {
+        int wide_cycles = as_wide_patch(sys, pc0);
+        if (wide_cycles > 0) {
+            cpu->cycles += (uint64_t)wide_cycles;
+            return wide_cycles;
+        }
+    }
 
     uint16_t op = fetch16(sys);
     int top = (op >> 12) & 0xF;
@@ -1030,6 +1037,9 @@ void md_system_run_frame(md_system_t *sys) {
     sys->vdp.vblank_active = false;
     sys->vdp.vint_pending = false;
 
+    if (sys->vdp.wide_enabled) {
+        as_wide_frame_begin(sys);
+    }
     for (int line = 0; line < 262; ++line) {
         sys->vdp.scanline = (uint16_t)line;
         if (line == MD_VDP_HEIGHT) {

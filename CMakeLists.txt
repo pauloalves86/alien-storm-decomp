@@ -40,6 +40,7 @@ add_library(alien_storm_core STATIC
     src/sound.c
     src/entities.c
     src/function_map.c
+    src/widescreen.c
     src/recomp_funcs_0.c
     src/recomp_funcs_1.c
     src/recomp_funcs_2.c
