@@ -177,7 +177,8 @@ static bool is_window_pixel(const md_vdp_t *vdp, int x, int line) {
     if (right) {
         return x >= hp;
     }
-    return x < hp;
+    /* hp == 0 means no left window; the check matters for widescreen's x < 0 */
+    return hp > 0 && x < hp;
 }
 
 /* Layer renderers fill line_color/line_prio[0..width); index x shows screen
