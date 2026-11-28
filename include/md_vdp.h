@@ -7,6 +7,11 @@
 #define MD_VDP_WIDTH  320
 #define MD_VDP_HEIGHT 224
 
+/* Widescreen (opt-in): the picture gains MD_VDP_WIDE_EXTRA pixels on each side,
+ * 400x224 in all, close to 16:9. framebuffer always keeps the original 320x224. */
+#define MD_VDP_WIDE_EXTRA 40
+#define MD_VDP_WIDE_WIDTH (MD_VDP_WIDTH + 2 * MD_VDP_WIDE_EXTRA)
+
 struct md_system;
 
 typedef struct md_vdp {
@@ -31,6 +36,12 @@ typedef struct md_vdp {
 
     uint32_t palette_argb[64];
     uint32_t framebuffer[MD_VDP_WIDTH * MD_VDP_HEIGHT];
+
+    /* Widescreen. wide_enabled is the player's choice and survives resets;
+     * wide_frame says whether this frame is drawn wide (else it is pillarboxed). */
+    bool     wide_enabled;
+    bool     wide_frame;
+    uint32_t framebuffer_wide[MD_VDP_WIDE_WIDTH * MD_VDP_HEIGHT];
     uint32_t dma_count;
     uint32_t frames_rendered;
 } md_vdp_t;
@@ -43,6 +54,10 @@ void     md_vdp_write_ctrl(struct md_system *sys, uint16_t val);
 void     md_vdp_write_data(md_vdp_t *vdp, uint16_t val);
 void     md_vdp_render_scanline(md_vdp_t *vdp, int line);
 void     md_vdp_render_frame(md_vdp_t *vdp);
+/* Width of the picture the platform shows: 400 with widescreen on, else 320. */
+int      md_vdp_output_width(const md_vdp_t *vdp);
+/* Pixels of the picture md_vdp_output_width() describes. */
+const uint32_t *md_vdp_output_pixels(const md_vdp_t *vdp);
 bool     md_vdp_save_bmp(const md_vdp_t *vdp, const char *path);
 
 #endif /* MD_VDP_H */

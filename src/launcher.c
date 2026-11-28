@@ -235,7 +235,8 @@ bool as_launcher_run(as_config_t *cfg) {
     SDL_Rect browse_btn   = { 574, 118, 134, 38 };
     SDL_Rect res_btn      = { 32, 232, 326, 38 };
     SDL_Rect full_btn     = { 382, 232, 326, 38 };
-    SDL_Rect mods_btn     = { 32, 304, 676, 34 };
+    SDL_Rect mods_btn     = { 32, 304, 326, 34 };
+    SDL_Rect wide_btn     = { 382, 304, 326, 34 };
     SDL_Rect play_btn     = { 32, 368, 480, 48 };
     SDL_Rect quit_btn     = { 528, 368, 180, 48 };
 
@@ -271,6 +272,8 @@ bool as_launcher_run(as_config_t *cfg) {
                     cfg->scale = (cfg->scale >= 5) ? 2 : (cfg->scale + 1);
                 } else if (pt_in_rect(mx, my, full_btn)) {
                     cfg->fullscreen = !cfg->fullscreen;
+                } else if (pt_in_rect(mx, my, wide_btn)) {
+                    cfg->widescreen = !cfg->widescreen;
                 } else if (pt_in_rect(mx, my, mods_btn)) {
                     cfg->enable_mods = !cfg->enable_mods;
                 } else if (pt_in_rect(mx, my, play_btn) && rom_status.valid) {
@@ -375,15 +378,18 @@ bool as_launcher_run(as_config_t *cfg) {
         draw_text(ren, 32, 206, 2, "DISPLAY & OPTIONS:", 185, 195, 210);
         char res_label[64];
         snprintf(res_label, sizeof(res_label), "RES: %dX (%dX%d)",
-                 cfg->scale, MD_VDP_WIDTH * cfg->scale, MD_VDP_HEIGHT * cfg->scale);
+                 cfg->scale, (cfg->widescreen ? MD_VDP_WIDE_WIDTH : MD_VDP_WIDTH) * cfg->scale,
+                 MD_VDP_HEIGHT * cfg->scale);
         draw_button(ren, res_btn, res_label, pt_in_rect(mx, my, res_btn), false, false);
         draw_button(ren, full_btn, cfg->fullscreen ? "WINDOW: FULLSCREEN" : "WINDOW: WINDOWED",
                     pt_in_rect(mx, my, full_btn), false, false);
 
         char mods_label[96];
-        snprintf(mods_label, sizeof(mods_label), "MODS / TEXTURE PACKS (%s): %s",
-                 cfg->mods_dir, cfg->enable_mods ? "ENABLED" : "OFF");
+        snprintf(mods_label, sizeof(mods_label), "MODS: %s",
+                 cfg->enable_mods ? "ENABLED" : "OFF");
         draw_button(ren, mods_btn, mods_label, pt_in_rect(mx, my, mods_btn), false, false);
+        draw_button(ren, wide_btn, cfg->widescreen ? "WIDESCREEN: ON (BETA)" : "WIDESCREEN: OFF",
+                    pt_in_rect(mx, my, wide_btn), false, false);
 
         /* Action Buttons */
         draw_button(ren, play_btn, "PLAY ALIEN STORM",

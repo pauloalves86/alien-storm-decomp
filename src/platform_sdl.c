@@ -56,6 +56,8 @@ int as_platform_run_sdl(md_system_t *sys, const as_config_t *cfg,
     }
 
     int scale = (cfg && cfg->scale >= 2 && cfg->scale <= 5) ? cfg->scale : 3;
+    /* 400 wide with widescreen on (stages wide, other screens pillarboxed), else 320. */
+    const int out_w = md_vdp_output_width(&sys->vdp);
     SDL_WindowFlags win_flags = SDL_WINDOW_RESIZABLE;
     if (cfg && cfg->fullscreen) {
         win_flags |= SDL_WINDOW_FULLSCREEN; /* borderless desktop fullscreen */
@@ -63,7 +65,7 @@ int as_platform_run_sdl(md_system_t *sys, const as_config_t *cfg,
 
     SDL_Window *window = SDL_CreateWindow(
         "Alien Storm (Mega Drive — C11 Decompilation)",
-        MD_VDP_WIDTH * scale, MD_VDP_HEIGHT * scale,
+        out_w * scale, MD_VDP_HEIGHT * scale,
         win_flags
     );
     if (!window) {
@@ -83,14 +85,14 @@ int as_platform_run_sdl(md_system_t *sys, const as_config_t *cfg,
         return AS_EXIT_VIDEO;
     }
     SDL_SetRenderVSync(renderer, 1);
-    SDL_SetRenderLogicalPresentation(renderer, MD_VDP_WIDTH, MD_VDP_HEIGHT,
+    SDL_SetRenderLogicalPresentation(renderer, out_w, MD_VDP_HEIGHT,
                                      SDL_LOGICAL_PRESENTATION_LETTERBOX);
 
     SDL_Texture *texture = SDL_CreateTexture(
         renderer,
         SDL_PIXELFORMAT_ARGB8888,
         SDL_TEXTUREACCESS_STREAMING,
-        MD_VDP_WIDTH, MD_VDP_HEIGHT
+        out_w, MD_VDP_HEIGHT
     );
     SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST);
 
@@ -150,7 +152,7 @@ int as_platform_run_sdl(md_system_t *sys, const as_config_t *cfg,
         md_system_run_frame(sys);
         as_ach_frame();
 
-        SDL_UpdateTexture(texture, NULL, sys->vdp.framebuffer, MD_VDP_WIDTH * (int)sizeof(uint32_t));
+        SDL_UpdateTexture(texture, NULL, md_vdp_output_pixels(&sys->vdp), out_w * (int)sizeof(uint32_t));
         SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
         SDL_RenderClear(renderer);
         SDL_RenderTexture(renderer, texture, NULL, NULL);

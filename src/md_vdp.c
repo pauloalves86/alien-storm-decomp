@@ -13,7 +13,9 @@ static uint32_t cram_to_argb(uint16_t cram_val) {
 }
 
 void md_vdp_reset(md_vdp_t *vdp) {
+    bool wide = vdp->wide_enabled; /* a setting, not hardware state */
     memset(vdp, 0, sizeof(*vdp));
+    vdp->wide_enabled = wide;
     vdp->reg[15] = 2u; /* Default auto-increment = 2 */
     for (int i = 0; i < 64; ++i) {
         vdp->palette_argb[i] = 0xFF000000u;
@@ -178,7 +180,12 @@ static bool is_window_pixel(const md_vdp_t *vdp, int x, int line) {
     return x < hp;
 }
 
-static void render_window_line(const md_vdp_t *vdp, int line, int width,
+/* Layer renderers fill line_color/line_prio[0..width); index x shows screen
+ * column x + x0 (x0 is negative in widescreen, where the line starts left of
+ * the original screen). */
+#define AS_LINE_BLACK 0xFFu /* line_color value: plain black, not a palette entry */
+
+static void render_window_line(const md_vdp_t *vdp, int line, int width, int x0,
                                uint8_t *line_color, uint8_t *line_prio) {
     bool h40 = (vdp->reg[12] & 1u) != 0;
     uint16_t win_base = (uint16_t)((vdp->reg[3] & (h40 ? 0x3Cu : 0x3Eu)) << 10);
@@ -186,10 +193,18 @@ static void render_window_line(const md_vdp_t *vdp, int line, int width,
     int cell_y = line >> 3;
 
     for (int x = 0; x < width; ++x) {
-        if (!is_window_pixel(vdp, x, line)) {
+        int scr_x = x + x0;
+        if (!is_window_pixel(vdp, scr_x, line)) {
             continue;
         }
-        int cell_x = x >> 3;
+        if (scr_x < 0 || scr_x >= MD_VDP_WIDTH) {
+            /* Widescreen: the window (the status bar) has nothing past the
+             * original screen. Black it out, above planes and sprites. */
+            line_color[x] = AS_LINE_BLACK;
+            line_prio[x] = 7u;
+            continue;
+        }
+        int cell_x = scr_x >> 3;
         uint16_t entry_addr = (uint16_t)((win_base + (cell_y * win_w + cell_x) * 2) & 0xFFFEu);
         uint16_t entry = (uint16_t)(((uint16_t)vdp->vram[entry_addr] << 8) | vdp->vram[entry_addr + 1]);
 
@@ -199,7 +214,7 @@ static void render_window_line(const md_vdp_t *vdp, int line, int width,
         bool hflip = (entry & 0x0800u) != 0;
         uint16_t tile = entry & 0x07FFu;
 
-        int px = hflip ? (7 - (x & 7)) : (x & 7);
+        int px = hflip ? (7 - (scr_x & 7)) : (scr_x & 7);
         int py = vflip ? (7 - (line & 7)) : (line & 7);
 
         uint16_t tile_addr = (uint16_t)((tile * 32u + (uint16_t)py * 4u + (uint16_t)(px >> 1)) & 0xFFFFu);
@@ -215,7 +230,7 @@ static void render_window_line(const md_vdp_t *vdp, int line, int width,
     }
 }
 
-static void render_plane_line(const md_vdp_t *vdp, int line, int width,
+static void render_plane_line(const md_vdp_t *vdp, int line, int width, int x0,
                               uint16_t nt_base, int plane_idx,
                               uint8_t *line_color, uint8_t *line_prio) {
     static const int size_lut[4] = { 32, 64, 32, 128 };
@@ -235,14 +250,17 @@ static void render_plane_line(const md_vdp_t *vdp, int line, int width,
     bool vscroll_2cell = (vdp->reg[11] & 4u) != 0;
 
     for (int x = 0; x < width; ++x) {
-        if (plane_idx == 0 && is_window_pixel(vdp, x, line)) {
+        int scr_x = x + x0;
+        if (plane_idx == 0 && is_window_pixel(vdp, scr_x, line)) {
             continue; /* Window Plane replaces Plane A in the window region */
         }
-        int col_pair = vscroll_2cell ? (x >> 4) : 0;
+        /* Past the original screen, reuse the nearest column's scroll. */
+        int vs_x = scr_x < 0 ? 0 : (scr_x >= MD_VDP_WIDTH ? MD_VDP_WIDTH - 1 : scr_x);
+        int col_pair = vscroll_2cell ? (vs_x >> 4) : 0;
         int vs_idx = col_pair * 2 + plane_idx;
         int vscroll = (vs_idx < 40) ? (vdp->vsram[vs_idx] & 0x3FF) : 0;
 
-        int sx = (x - hscroll) & (plane_w * 8 - 1);
+        int sx = (scr_x - hscroll) & (plane_w * 8 - 1);
         int sy = (line + vscroll) & (plane_h * 8 - 1);
 
         int cell_x = sx >> 3;
@@ -272,7 +290,7 @@ static void render_plane_line(const md_vdp_t *vdp, int line, int width,
     }
 }
 
-static void render_sprites_line(const md_vdp_t *vdp, int line, int width,
+static void render_sprites_line(const md_vdp_t *vdp, int line, int width, int x0,
                                 uint8_t *line_color, uint8_t *line_prio) {
     bool h40 = (vdp->reg[12] & 1u) != 0;
     uint16_t sat_base = (uint16_t)((vdp->reg[5] & (h40 ? 0x7Eu : 0x7Fu)) << 9);
@@ -308,7 +326,7 @@ static void render_sprites_line(const md_vdp_t *vdp, int line, int width,
             int py = local_y & 7;
 
             for (int dx = 0; dx < spr_w; ++dx) {
-                int screen_x = sx + dx;
+                int screen_x = sx + dx - x0; /* index into the line */
                 if (screen_x < 0 || screen_x >= width) continue;
                 int local_x = hflip ? (spr_w - 1 - dx) : dx;
                 int tx = local_x >> 3;
@@ -333,11 +351,28 @@ static void render_sprites_line(const md_vdp_t *vdp, int line, int width,
     }
 }
 
+/* Widescreen only suits screens built like a stage: 40 columns wide (H40)
+ * with the status bar in the window plane along the bottom. Other screens
+ * (title, menus, rank) are 320-pixel artwork and are pillarboxed instead.
+ * Decided once per frame, at line 0, so a frame never mixes both. */
+static bool frame_suits_widescreen(const md_vdp_t *vdp) {
+    bool h40 = (vdp->reg[12] & 1u) != 0;
+    bool window_at_bottom = (vdp->reg[18] & 0x80u) != 0 &&
+                            (vdp->reg[18] & 0x1Fu) > 0u &&
+                            (vdp->reg[18] & 0x1Fu) * 8 < MD_VDP_HEIGHT;
+    bool no_side_window = (vdp->reg[17] & 0x1Fu) == 0u;
+    return h40 && window_at_bottom && no_side_window;
+}
+
 void md_vdp_render_scanline(md_vdp_t *vdp, int line) {
     if (line < 0 || line >= MD_VDP_HEIGHT) {
         return;
     }
+    if (line == 0) {
+        vdp->wide_frame = vdp->wide_enabled && frame_suits_widescreen(vdp);
+    }
     uint32_t *dst = &vdp->framebuffer[line * MD_VDP_WIDTH];
+    uint32_t *wide_dst = &vdp->framebuffer_wide[line * MD_VDP_WIDE_WIDTH];
     uint8_t bg_idx = vdp->reg[7] & 0x3Fu;
     uint32_t bg_color = vdp->palette_argb[bg_idx];
 
@@ -346,22 +381,45 @@ void md_vdp_render_scanline(md_vdp_t *vdp, int line) {
         for (int x = 0; x < MD_VDP_WIDTH; ++x) {
             dst[x] = bg_color;
         }
+        if (vdp->wide_enabled) {
+            uint32_t side = vdp->wide_frame ? bg_color : 0xFF000000u;
+            for (int x = 0; x < MD_VDP_WIDE_WIDTH; ++x) {
+                bool center = x >= MD_VDP_WIDE_EXTRA && x < MD_VDP_WIDE_EXTRA + MD_VDP_WIDTH;
+                wide_dst[x] = center ? bg_color : side;
+            }
+        }
         return;
     }
 
+    /* The line covers screen columns x0 .. x0 + width - 1. */
     int width = (vdp->reg[12] & 1u) ? 320 : 256;
-    uint8_t line_color[MD_VDP_WIDTH];
-    uint8_t line_prio[MD_VDP_WIDTH];
+    int x0 = 0;
+    if (vdp->wide_frame) {
+        width = MD_VDP_WIDE_WIDTH;
+        x0 = -MD_VDP_WIDE_EXTRA;
+    }
+    uint8_t line_color[MD_VDP_WIDE_WIDTH];
+    uint8_t line_prio[MD_VDP_WIDE_WIDTH];
     memset(line_color, bg_idx, sizeof(line_color));
     memset(line_prio, 0, sizeof(line_prio));
 
     uint16_t plane_a_base = (uint16_t)((vdp->reg[2] & 0x38u) << 10);
     uint16_t plane_b_base = (uint16_t)((vdp->reg[4] & 0x07u) << 13);
 
-    render_plane_line(vdp, line, width, plane_b_base, 1, line_color, line_prio);
-    render_plane_line(vdp, line, width, plane_a_base, 0, line_color, line_prio);
-    render_window_line(vdp, line, width, line_color, line_prio);
-    render_sprites_line(vdp, line, width, line_color, line_prio);
+    render_plane_line(vdp, line, width, x0, plane_b_base, 1, line_color, line_prio);
+    render_plane_line(vdp, line, width, x0, plane_a_base, 0, line_color, line_prio);
+    render_window_line(vdp, line, width, x0, line_color, line_prio);
+    render_sprites_line(vdp, line, width, x0, line_color, line_prio);
+
+    if (vdp->wide_frame) {
+        for (int x = 0; x < MD_VDP_WIDE_WIDTH; ++x) {
+            wide_dst[x] = (line_color[x] == AS_LINE_BLACK)
+                              ? 0xFF000000u
+                              : vdp->palette_argb[line_color[x] & 63u];
+        }
+        memcpy(dst, wide_dst + MD_VDP_WIDE_EXTRA, MD_VDP_WIDTH * sizeof(uint32_t));
+        return;
+    }
 
     int x_offset = (MD_VDP_WIDTH - width) / 2;
     for (int x = 0; x < x_offset; ++x) {
@@ -373,6 +431,22 @@ void md_vdp_render_scanline(md_vdp_t *vdp, int line) {
     for (int x = x_offset + width; x < MD_VDP_WIDTH; ++x) {
         dst[x] = bg_color;
     }
+    if (vdp->wide_enabled) {
+        /* Widescreen on, but this screen is 320-pixel artwork: pillarbox it. */
+        for (int x = 0; x < MD_VDP_WIDE_EXTRA; ++x) {
+            wide_dst[x] = 0xFF000000u;
+            wide_dst[MD_VDP_WIDE_EXTRA + MD_VDP_WIDTH + x] = 0xFF000000u;
+        }
+        memcpy(wide_dst + MD_VDP_WIDE_EXTRA, dst, MD_VDP_WIDTH * sizeof(uint32_t));
+    }
+}
+
+int md_vdp_output_width(const md_vdp_t *vdp) {
+    return vdp->wide_enabled ? MD_VDP_WIDE_WIDTH : MD_VDP_WIDTH;
+}
+
+const uint32_t *md_vdp_output_pixels(const md_vdp_t *vdp) {
+    return vdp->wide_enabled ? vdp->framebuffer_wide : vdp->framebuffer;
 }
 
 void md_vdp_render_frame(md_vdp_t *vdp) {
@@ -387,8 +461,9 @@ bool md_vdp_save_bmp(const md_vdp_t *vdp, const char *path) {
     FILE *fp = fopen(path, "wb");
     if (!fp) return false;
 
-    const uint32_t w = MD_VDP_WIDTH;
+    const uint32_t w = (uint32_t)md_vdp_output_width(vdp); /* 320 or 400: rows need no padding */
     const uint32_t h = MD_VDP_HEIGHT;
+    const uint32_t *pixels = md_vdp_output_pixels(vdp);
     const uint32_t img_size = w * h * 3u;
     const uint32_t file_size = 54u + img_size;
     uint8_t hdr[54];
@@ -406,7 +481,7 @@ bool md_vdp_save_bmp(const md_vdp_t *vdp, const char *path) {
 
     for (int y = (int)h - 1; y >= 0; --y) {
         for (int x = 0; x < (int)w; ++x) {
-            uint32_t px = vdp->framebuffer[y * (int)w + x];
+            uint32_t px = pixels[y * (int)w + x];
             uint8_t bgr[3] = {
                 (uint8_t)(px & 0xFFu),
                 (uint8_t)((px >> 8) & 0xFFu),

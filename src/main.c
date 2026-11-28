@@ -16,6 +16,8 @@ static void print_usage(const char *prog) {
     printf("  --no-launcher         Skip the launcher and boot directly into the game\n");
     printf("  --scale <2..5>        Window resolution multiplier (default: 3 -> 960x672)\n");
     printf("  --fullscreen          Start in borderless fullscreen mode\n");
+    printf("  --widescreen          Experimental: show 400x224 (about 16:9) during stages\n");
+    printf("  --no-widescreen       Show the original 320x224 picture (default)\n");
     printf("  --headless            Run without opening a window\n");
     printf("  --frames <N>          Stop after N frames (default: unlimited in SDL, 300 in headless)\n");
     printf("  --screenshot <path>   Save final VDP framebuffer as 24-bit BMP\n");
@@ -58,6 +60,10 @@ int main(int argc, char **argv) {
             if (s >= 2 && s <= 5) cfg.scale = s;
         } else if (strcmp(argv[i], "--fullscreen") == 0) {
             cfg.fullscreen = true;
+        } else if (strcmp(argv[i], "--widescreen") == 0) {
+            cfg.widescreen = true;
+        } else if (strcmp(argv[i], "--no-widescreen") == 0) {
+            cfg.widescreen = false;
         } else if (strcmp(argv[i], "--headless") == 0) {
             headless = true;
         } else if (strcmp(argv[i], "--frames") == 0 && i + 1 < argc) {
@@ -117,6 +123,7 @@ int main(int argc, char **argv) {
         return AS_EXIT_NO_MEMORY;
     }
     md_system_init(sys);
+    sys->vdp.wide_enabled = cfg.widescreen;
 
     if (!as_rom_load(sys, cfg.rom_path)) {
         FILE *probe = fopen(cfg.rom_path, "rb");
@@ -142,9 +149,10 @@ int main(int argc, char **argv) {
     as_log_info("  Checksum: 0x%04X (header 0x%04X: %s)\n",
            sys->rom_info.computed_checksum, sys->rom_info.header_checksum,
            sys->rom_info.checksum_matches ? "OK" : "FAIL");
-    as_log_info("  Display:  %dx%d (%s)\n",
-           MD_VDP_WIDTH * cfg.scale, MD_VDP_HEIGHT * cfg.scale,
-           cfg.fullscreen ? "fullscreen" : "windowed");
+    as_log_info("  Display:  %dx%d (%s%s)\n",
+           md_vdp_output_width(&sys->vdp) * cfg.scale, MD_VDP_HEIGHT * cfg.scale,
+           cfg.fullscreen ? "fullscreen" : "windowed",
+           cfg.widescreen ? ", widescreen" : "");
     as_log_info("  Mapped:   %zu C11 functions\n", g_as_function_map_count);
 
     md_system_reset(sys);

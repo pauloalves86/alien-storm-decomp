@@ -9,6 +9,7 @@ typedef struct as_config {
     char mods_dir[512];
     int  scale;        /* 2..5 (default 3 -> 960x672) */
     bool fullscreen;
+    bool widescreen;   /* experimental 400x224 picture during stages */
     bool enable_mods;
 } as_config_t;
 

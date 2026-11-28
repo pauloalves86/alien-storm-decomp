@@ -24,6 +24,7 @@ void as_config_defaults(as_config_t *cfg) {
     snprintf(cfg->mods_dir, sizeof(cfg->mods_dir), "mods");
     cfg->scale = 3;
     cfg->fullscreen = false;
+    cfg->widescreen = false;
     cfg->enable_mods = false;
 }
 
@@ -120,6 +121,8 @@ bool as_config_load(as_config_t *cfg, const char *path) {
             if (sc >= 2 && sc <= 5) cfg->scale = sc;
         } else if (strcmp(k, "fullscreen") == 0) {
             cfg->fullscreen = (strcmp(v, "1") == 0 || strcmp(v, "true") == 0);
+        } else if (strcmp(k, "widescreen") == 0) {
+            cfg->widescreen = (strcmp(v, "1") == 0 || strcmp(v, "true") == 0);
         } else if (strcmp(k, "enable_mods") == 0) {
             cfg->enable_mods = (strcmp(v, "1") == 0 || strcmp(v, "true") == 0);
         }
@@ -137,6 +140,7 @@ bool as_config_save(const as_config_t *cfg, const char *path) {
     fprintf(fp, "rom_path=%s\n", cfg->rom_path);
     fprintf(fp, "scale=%d\n", cfg->scale);
     fprintf(fp, "fullscreen=%d\n", cfg->fullscreen ? 1 : 0);
+    fprintf(fp, "widescreen=%d\n", cfg->widescreen ? 1 : 0);
     fprintf(fp, "mods_dir=%s\n", cfg->mods_dir);
     fprintf(fp, "enable_mods=%d\n", cfg->enable_mods ? 1 : 0);
     fclose(fp);

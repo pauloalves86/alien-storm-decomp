@@ -88,7 +88,18 @@ Place your legal dump of the game inside the `game/` directory. The ROM can also
 
 # Run headless for 600 frames and capture a 320x224 BMP screenshot
 ./build/alien_storm --headless --frames 600 --screenshot build/title.bmp
+
+# Experimental widescreen (400x224, about 16:9)
+./build/alien_storm --widescreen
 ```
+
+### Widescreen (experimental, off by default)
+
+`--widescreen` (or `widescreen=1` in `config.ini`, or the launcher's WIDESCREEN button) draws
+stages 40 pixels wider on each side. Title, menus and other 320-pixel screens stay 4:3 with
+black bars. Work in progress: the game only prepares scenery and enemies for the original
+320-pixel view, so the side areas can show empty strips, and enemies can appear in them
+suddenly. The status bar stays centered.
 
 Settings live in `config.ini` in the game's config folder: `~/.config/alien-storm` on Linux,
 `%APPDATA%\alien-storm` on Windows, `~/Library/Application Support/alien-storm` on macOS, or
