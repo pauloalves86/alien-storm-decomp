@@ -370,7 +370,7 @@ void md_vdp_render_scanline(md_vdp_t *vdp, int line) {
         return;
     }
     if (line == 0) {
-        vdp->wide_frame = vdp->wide_enabled && frame_suits_widescreen(vdp);
+        vdp->wide_frame = vdp->wide_enabled && !vdp->wide_blocked && frame_suits_widescreen(vdp);
     }
     uint32_t *dst = &vdp->framebuffer[line * MD_VDP_WIDTH];
     uint32_t *wide_dst = &vdp->framebuffer_wide[line * MD_VDP_WIDE_WIDTH];

@@ -17,6 +17,8 @@
  *   Stages start with $F346 = -320, so the first pass fills the whole screen.
  * Comparing against camera + AS_WIDE_AHEAD instead makes it draw that much
  * further right, including on the first pass, with $F346/$F392 unchanged.
+ * Only on normal stages: the running sections ($F35E != 0) are left as they
+ * are and show their extra on the left instead (as_wide_frame_begin).
  *
  * At the level's ends the wide view is moved inward (vdp.wide_shift) so it
  * never shows past the first or last column. The view therefore reaches up to
@@ -82,14 +84,34 @@ static int wide_shift_at(md_system_t *sys, int cam) {
  * $F386 is the camera's speed (0x010388), not the level streamer's flag. */
 #define AS_RAM_SECTION_FRAME 0xFFFFFF18u
 
+static uint32_t wide_section(md_system_t *sys) {
+    return md_read32(sys, AS_RAM_SECTION_FRAME) & 0xFFFFFFu;
+}
+
 static bool wide_rail_section(md_system_t *sys) {
-    uint32_t handler = md_read32(sys, AS_RAM_SECTION_FRAME) & 0xFFFFFFu;
+    uint32_t handler = wide_section(sys);
     return handler == 0x01020Eu || handler == 0x010202u;
+}
+
+/* The auto-running sections (table entries 9 and 10). Their scenery is drawn
+ * by the same streamer, but with $F35E != 0 and a looping position that is not
+ * the screen's: drawing ahead there overwrites tiles still on screen. */
+static bool wide_running_section(md_system_t *sys) {
+    uint32_t handler = wide_section(sys);
+    return handler == 0x006DCCu || handler == 0x006DFCu;
+}
+
+/* The mission presentations and the ending scene (entries 0x1B..0x22 but the
+ * rail entry 0x1E): stills framed for exactly 320 pixels, with nothing drawn
+ * left of the camera. */
+static bool wide_presentation_section(md_system_t *sys) {
+    uint32_t handler = wide_section(sys);
+    return handler == 0x0061C8u || handler == 0x0061C2u || handler == 0x0061B0u;
 }
 
 static bool wide_stage(md_system_t *sys) {
     return md_read8(sys, AS_RAM_STREAM_MODE) == 0u && md_read16(sys, AS_RAM_STREAM_ON) != 0u &&
-           !wide_rail_section(sys);
+           !wide_rail_section(sys) && !wide_presentation_section(sys);
 }
 
 int as_wide_patch(md_system_t *sys, uint32_t pc) {
@@ -145,13 +167,8 @@ int as_wide_patch(md_system_t *sys, uint32_t pc) {
             cpu->pc = 0x006A3Au;
             return 70;
         }
-        case 0x005600u: {
-            /* 005600: cmp.w $f388.w, d0 ; 005604: ble.b $5620 (draw) else $5606 (done)
-             * Neither target reads the flags, so only the branch is reproduced. */
-            int16_t pos = (int16_t)cpu->d[0];
-            cpu->pc = (pos <= wide_camera(sys)) ? 0x005620u : 0x005606u;
-            return 22;
-        }
+        /* 005600 (cmp.w $f388.w, d0 with $F35E != 0, the running sections) is
+         * left alone: see wide_running_section. */
         case 0x005616u: {
             /* 005616: cmp.w $f388.w, d0 ; 00561A: bgt.b $5606 (done) else $561C (draw) */
             int16_t pos = (int16_t)cpu->d[0];
@@ -186,7 +203,9 @@ int as_wide_patch(md_system_t *sys, uint32_t pc) {
             int16_t offset = (int16_t)md_read16(sys, cpu->a[1]);
             cpu->a[1] += 2u;
             if (sys->vdp.wide_frame) {
-                if (offset >= MD_VDP_WIDTH) offset = (int16_t)(offset + AS_WIDE_SPAWN);
+                /* running sections show nothing extra on the right (see
+                 * as_wide_frame_begin) */
+                if (offset >= MD_VDP_WIDTH && !wide_running_section(sys)) offset = (int16_t)(offset + AS_WIDE_SPAWN);
                 else if (offset < 0) offset = (int16_t)(offset - AS_WIDE_SPAWN);
             }
             cpu->d[3] = (cpu->d[3] & 0xFFFF0000u) | (uint16_t)((uint16_t)cpu->d[3] + (uint16_t)offset);
@@ -201,6 +220,14 @@ int as_wide_patch(md_system_t *sys, uint32_t pc) {
 void as_wide_frame_begin(md_system_t *sys) {
     md_vdp_t *vdp = &sys->vdp;
     vdp->wide_shift = 0;
+    vdp->wide_blocked = wide_presentation_section(sys);
+    if (wide_running_section(sys)) {
+        /* Scenery is only drawn up to the original right edge here, while the
+         * 512-pixel plane still holds what scrolled past on the left: show
+         * the extra on that side. */
+        vdp->wide_shift = -MD_VDP_WIDE_EXTRA;
+        return;
+    }
     if (!wide_stage(sys)) return; /* not a normal scrolling stage */
     /* The camera as this frame will show it: plane A's scroll in VRAM (the RAM
      * copy can already be a frame ahead). level x of the screen's left edge. */

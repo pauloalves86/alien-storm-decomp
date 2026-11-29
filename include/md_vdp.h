@@ -45,6 +45,9 @@ typedef struct md_vdp {
      * by up to MD_VDP_WIDE_EXTRA so it stays inside the level. The status-bar
      * rows are never moved. */
     int      wide_shift;
+    /* Set by the game patches each frame: this screen is drawn 4:3 (pillarboxed)
+     * even though its layout would allow widescreen. */
+    bool     wide_blocked;
     uint32_t framebuffer_wide[MD_VDP_WIDE_WIDTH * MD_VDP_HEIGHT];
     uint32_t dma_count;
     uint32_t frames_rendered;
