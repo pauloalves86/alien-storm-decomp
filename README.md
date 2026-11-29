@@ -102,7 +102,8 @@ and end of a level the view slides inward instead of showing past its edge
 (`src/widescreen.c`). Sprites are drawn across the whole wide view, and enemies that enter
 from off screen are placed 80 pixels further out so they walk in rather than appear in the
 side areas. Players can walk up to 32 pixels from the wide view's edges, the same margin
-the original keeps. The status bar stays centered. Enemy behaviour is unchanged: enemies still
+the original keeps. In the first-person rail shooter the view stays centered (no sliding)
+and the crosshair can aim across the whole wide view. The status bar stays centered. Enemy behaviour is unchanged: enemies still
 start attacking at the same distance from the original screen edges.
 
 Settings live in `config.ini` in the game's config folder: `~/.config/alien-storm` on Linux,

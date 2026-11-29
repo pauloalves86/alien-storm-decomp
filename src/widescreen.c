@@ -76,13 +76,45 @@ static int wide_shift_at(md_system_t *sys, int cam) {
     return shift;
 }
 
+/* The section being played: the dispatcher (0x0035FA) runs the per-frame
+ * handler of entry $FF20 of its table at 0x0084FE and keeps it in $FF18.
+ * The first-person rail shooter's handlers are 0x01020E and 0x010202; there
+ * $F386 is the camera's speed (0x010388), not the level streamer's flag. */
+#define AS_RAM_SECTION_FRAME 0xFFFFFF18u
+
+static bool wide_rail_section(md_system_t *sys) {
+    uint32_t handler = md_read32(sys, AS_RAM_SECTION_FRAME) & 0xFFFFFFu;
+    return handler == 0x01020Eu || handler == 0x010202u;
+}
+
 static bool wide_stage(md_system_t *sys) {
-    return md_read8(sys, AS_RAM_STREAM_MODE) == 0u && md_read16(sys, AS_RAM_STREAM_ON) != 0u;
+    return md_read8(sys, AS_RAM_STREAM_MODE) == 0u && md_read16(sys, AS_RAM_STREAM_ON) != 0u &&
+           !wide_rail_section(sys);
 }
 
 int as_wide_patch(md_system_t *sys, uint32_t pc) {
     md_cpu_t *cpu = &sys->cpu;
     switch (pc) {
+        case 0x01091Eu: {
+            /* Rail shooter crosshair limits (each player's aim, in a6): screen
+             * x + 0x1000 stays within 0x1010..0x1130, 16 pixels inside the
+             * 320-pixel view. d0 = x, d1 = y; the y limits follow at 0x010938.
+             * 01091E: cmpi.w #$1010, d0 ; bge.b $1092a ; move.w #$1010, d0 ; bra.b $10934
+             * 01092A: cmpi.w #$1130, d0 ; blt.b $10938 ; move.w #$1130, d0
+             * 010934: move.w d0, $10(a6)
+             * Widescreen: the same margin inside the wide view. */
+            if (!sys->vdp.wide_frame || !wide_rail_section(sys)) return 0;
+            int16_t x = (int16_t)cpu->d[0];
+            int16_t left = (int16_t)(0x1010 - MD_VDP_WIDE_EXTRA);
+            int16_t right = (int16_t)(0x1130 + MD_VDP_WIDE_EXTRA);
+            if (x < left || x >= right) {
+                x = x < left ? left : right;
+                cpu->d[0] = (cpu->d[0] & 0xFFFF0000u) | (uint16_t)x;
+                md_write16(sys, cpu->a[6] + 0x10u, (uint16_t)x);
+            }
+            cpu->pc = 0x010938u; /* cmpi.w #$100c, d1 sets the flags again */
+            return 28;
+        }
         case 0x0069FCu: {
             /* Player walk limits (0x006978, for each player in a6): x stays
              * between camera + 0x20 and camera + 0x120, 32 pixels inside the
