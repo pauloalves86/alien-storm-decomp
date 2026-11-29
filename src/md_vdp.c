@@ -232,7 +232,7 @@ static void render_window_line(const md_vdp_t *vdp, int line, int width, int x0,
 }
 
 static void render_plane_line(const md_vdp_t *vdp, int line, int width, int x0,
-                              uint16_t nt_base, int plane_idx,
+                              uint16_t nt_base, int plane_idx, bool mirror_sides,
                               uint8_t *line_color, uint8_t *line_prio) {
     static const int size_lut[4] = { 32, 64, 32, 128 };
     int plane_w = size_lut[vdp->reg[16] & 3u];
@@ -254,6 +254,10 @@ static void render_plane_line(const md_vdp_t *vdp, int line, int width, int x0,
         int scr_x = x + x0;
         if (plane_idx == 0 && is_window_pixel(vdp, scr_x, line)) {
             continue; /* Window Plane replaces Plane A in the window region */
+        }
+        if (mirror_sides) {
+            if (scr_x < 0) scr_x = -1 - scr_x;
+            else if (scr_x >= MD_VDP_WIDTH) scr_x = 2 * MD_VDP_WIDTH - 1 - scr_x;
         }
         /* Past the original screen, reuse the nearest column's scroll. */
         int vs_x = scr_x < 0 ? 0 : (scr_x >= MD_VDP_WIDTH ? MD_VDP_WIDTH - 1 : scr_x);
@@ -395,6 +399,7 @@ void md_vdp_render_scanline(md_vdp_t *vdp, int line) {
     /* The line covers screen columns x0 .. x0 + width - 1. */
     int width = (vdp->reg[12] & 1u) ? 320 : 256;
     int x0 = 0;
+    bool mirror_b = false;
     if (vdp->wide_frame) {
         width = MD_VDP_WIDE_WIDTH;
         x0 = -MD_VDP_WIDE_EXTRA;
@@ -407,6 +412,7 @@ void md_vdp_render_scanline(md_vdp_t *vdp, int line) {
             if (shift > MD_VDP_WIDE_EXTRA) shift = MD_VDP_WIDE_EXTRA;
             if (shift < -MD_VDP_WIDE_EXTRA) shift = -MD_VDP_WIDE_EXTRA;
             x0 += shift;
+            mirror_b = vdp->wide_mirror_b;
         }
     }
     uint8_t line_color[MD_VDP_WIDE_WIDTH];
@@ -417,8 +423,8 @@ void md_vdp_render_scanline(md_vdp_t *vdp, int line) {
     uint16_t plane_a_base = (uint16_t)((vdp->reg[2] & 0x38u) << 10);
     uint16_t plane_b_base = (uint16_t)((vdp->reg[4] & 0x07u) << 13);
 
-    render_plane_line(vdp, line, width, x0, plane_b_base, 1, line_color, line_prio);
-    render_plane_line(vdp, line, width, x0, plane_a_base, 0, line_color, line_prio);
+    render_plane_line(vdp, line, width, x0, plane_b_base, 1, mirror_b, line_color, line_prio);
+    render_plane_line(vdp, line, width, x0, plane_a_base, 0, false, line_color, line_prio);
     render_window_line(vdp, line, width, x0, line_color, line_prio);
     render_sprites_line(vdp, line, width, x0, line_color, line_prio);
 

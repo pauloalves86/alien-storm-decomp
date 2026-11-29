@@ -33,6 +33,10 @@
 #define AS_RAM_STREAM_ON    0xFFFFF386u
 #define AS_RAM_CAMERA_X     0xFFFFF388u
 #define AS_RAM_STREAM_MODE  0xFFFFF35Eu
+/* Special attack's screen effect (0x007AA8): nonzero while it runs. It fills
+ * plane B's columns 24..63, which its scroll lines up with the 320-pixel
+ * screen; the side areas would show plane B's other columns. */
+#define AS_RAM_SPECIAL_FX   0xFFFFF35Au
 
 static int16_t wide_camera(md_system_t *sys) {
     return (int16_t)(md_read16(sys, AS_RAM_CAMERA_X) + AS_WIDE_AHEAD);
@@ -80,7 +84,7 @@ static int wide_shift_at(md_system_t *sys, int cam) {
 
 /* The section being played: the dispatcher (0x0035FA) runs the per-frame
  * handler of entry $FF20 of its table at 0x0084FE and keeps it in $FF18.
- * The first-person rail shooter's handlers are 0x01020E and 0x010202; there
+ * The first-person rail shooter's handler is 0x01020E; there
  * $F386 is the camera's speed (0x010388), not the level streamer's flag. */
 #define AS_RAM_SECTION_FRAME 0xFFFFFF18u
 
@@ -90,7 +94,7 @@ static uint32_t wide_section(md_system_t *sys) {
 
 static bool wide_rail_section(md_system_t *sys) {
     uint32_t handler = wide_section(sys);
-    return handler == 0x01020Eu || handler == 0x010202u;
+    return handler == 0x01020Eu;
 }
 
 /* The auto-running sections (table entries 9 and 10). Their scenery is drawn
@@ -101,12 +105,12 @@ static bool wide_running_section(md_system_t *sys) {
     return handler == 0x006DCCu || handler == 0x006DFCu;
 }
 
-/* The mission presentations and the ending scene (entries 0x1B..0x22 but the
- * rail entry 0x1E): stills framed for exactly 320 pixels, with nothing drawn
- * left of the camera. */
+/* The mission presentations and the ending scene (entries 0x1B..0x22):
+ * stills framed for exactly 320 pixels, with nothing drawn left of the camera.
+ * Mission 4's (entry 0x1E) runs on the rail shooter's code, from 0x010202. */
 static bool wide_presentation_section(md_system_t *sys) {
     uint32_t handler = wide_section(sys);
-    return handler == 0x0061C8u || handler == 0x0061C2u || handler == 0x0061B0u;
+    return handler == 0x0061C8u || handler == 0x0061C2u || handler == 0x0061B0u || handler == 0x010202u;
 }
 
 static bool wide_stage(md_system_t *sys) {
@@ -221,6 +225,7 @@ void as_wide_frame_begin(md_system_t *sys) {
     md_vdp_t *vdp = &sys->vdp;
     vdp->wide_shift = 0;
     vdp->wide_blocked = wide_presentation_section(sys);
+    vdp->wide_mirror_b = !wide_rail_section(sys) && md_read8(sys, AS_RAM_SPECIAL_FX) != 0u;
     if (wide_running_section(sys)) {
         /* Scenery is only drawn up to the original right edge here, while the
          * 512-pixel plane still holds what scrolled past on the left: show

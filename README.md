@@ -105,7 +105,8 @@ side areas. Players can walk up to 32 pixels from the wide view's edges, the sam
 the original keeps. In the first-person rail shooter the view stays centered (no sliding)
 and the crosshair can aim across the whole wide view. The auto-running sections show the
 extra width behind the player (on the left), where the scenery is already drawn. Mission
-presentations stay 4:3, as they are framed for 320 pixels. The status bar stays centered. Enemy behaviour is unchanged: enemies still
+presentations stay 4:3, as they are framed for 320 pixels. The special attack's screen
+flash is drawn for 320 pixels too: the side areas repeat it, mirrored at the screen edges. The status bar stays centered. Enemy behaviour is unchanged: enemies still
 start attacking at the same distance from the original screen edges.
 
 Settings live in `config.ini` in the game's config folder: `~/.config/alien-storm` on Linux,
