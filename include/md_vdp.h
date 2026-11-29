@@ -49,9 +49,9 @@ typedef struct md_vdp {
      * even though its layout would allow widescreen. */
     bool     wide_blocked;
     /* Set by the game patches each frame: plane B holds a full-screen effect
-     * laid out for exactly 320 pixels, so the side areas show it mirrored at
-     * the screen edges (playfield rows only). */
-    bool     wide_mirror_b;
+     * laid out for exactly 320 pixels, so the side areas repeat its edge
+     * columns (playfield rows only). */
+    bool     wide_repeat_b;
     uint32_t framebuffer_wide[MD_VDP_WIDE_WIDTH * MD_VDP_HEIGHT];
     uint32_t dma_count;
     uint32_t frames_rendered;

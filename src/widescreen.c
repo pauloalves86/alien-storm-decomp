@@ -225,7 +225,7 @@ void as_wide_frame_begin(md_system_t *sys) {
     md_vdp_t *vdp = &sys->vdp;
     vdp->wide_shift = 0;
     vdp->wide_blocked = wide_presentation_section(sys);
-    vdp->wide_mirror_b = !wide_rail_section(sys) && md_read8(sys, AS_RAM_SPECIAL_FX) != 0u;
+    vdp->wide_repeat_b = !wide_rail_section(sys) && md_read8(sys, AS_RAM_SPECIAL_FX) != 0u;
     if (wide_running_section(sys)) {
         /* Scenery is only drawn up to the original right edge here, while the
          * 512-pixel plane still holds what scrolled past on the left: show
